@@ -99,7 +99,7 @@ export async function decideCorrection(_state: PurchaseActionState, form: FormDa
 function workflowError(error: { code?: string; message: string } | null) {
  return error?.code === "PGRST202" ? "PO and GRN workflows need migrations 018 and 019. Ask your administrator to complete setup." : error?.code === "22023" ? error.message : "The request could not be saved. Check your access and connection, then refresh to review its status.";
 }
-function refreshProcurement() { revalidatePath("/workspace");revalidatePath("/workspace/menus/profitability"); revalidatePath("/workspace/purchases");revalidatePath("/workspace/purchases/orders");revalidatePath("/workspace/purchases/invoices"); }
+function refreshProcurement() { revalidatePath("/workspace", "layout"); revalidatePath("/workspace");revalidatePath("/workspace/menus/profitability"); revalidatePath("/workspace/purchases");revalidatePath("/workspace/purchases/orders");revalidatePath("/workspace/purchases/invoices"); }
 export async function saveOrder(_state: PurchaseActionState, form: FormData): Promise<PurchaseActionState> {
  const organisation=String(form.get("organisation")??""),client=await access(organisation,true),request=String(form.get("request")??""),id=String(form.get("order_id")??"");
  if(!client||!isUuid(request)||(id&&!isUuid(id)))return {error:"Procurement access and a valid order are required."};

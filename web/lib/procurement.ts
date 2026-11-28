@@ -14,4 +14,4 @@ export type InvoiceMatching = { context: { id: string; route: "PO" | "DIRECT"; o
 
 export const invoiceMatchingLabels: Record<InvoiceMatching["status"],string> = {MATCHED:"Matches PO and accepted deliveries",ACTION_REQUIRED:"Action required",EXCEPTIONS_REVIEWED:"Exceptions reviewed by Finance",CORRECTION_REQUIRED:"Finance requests correction",NEEDS_FINANCE_REVIEW:"Needs Finance review"};
 
-export type LastPurchasePrice={status:'FOUND'|'NOT_FOUND'|'CONVERSION_REQUIRED';source?:'INVOICE'|'INITIAL_PRICE';unit_price?:string;unit_code?:string;currency?:string;date?:string;supplier?:string;reference?:string;price_basis?:string};
+export type LastPurchasePrice={status:'FOUND'|'NOT_FOUND'|'CONVERSION_REQUIRED';source?:'INVOICE'|'INITIAL_PRICE'|'GRN';net_basis?:boolean;unit_price?:string;unit_code?:string;currency?:string;date?:string;supplier?:string;reference?:string;price_basis?:string};
