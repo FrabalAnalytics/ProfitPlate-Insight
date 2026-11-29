@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {readFile,readdir} from 'node:fs/promises';import {randomUUID} from 'node:crypto';import {PGlite} from './helpers/active-restaurant-db.mjs';
 test('direct processing is centre-scoped, atomic, named and safe to retry',async t=>{
- const db=new PGlite(),[owner,manager,chef,outsider]=Array.from({length:4},()=>randomUUID()),today=new Date().toISOString().slice(0,10);
+ const db=new PGlite(),[owner,manager,chef,outsider]=Array.from({length:4},()=>randomUUID()),today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const val=async(sql,args=[])=>Object.values((await db.query(sql,args)).rows[0])[0],login=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');},bad=(work,code='22023')=>assert.rejects(work,e=>e.code===code);
  let org,outlet,kg,pcs,fish,cut,version,main,kitchen,standard,managerMember,chefMember,batch,route;
  const history=(site=null,kind='BATCHES',page=1)=>val('select public.processing_activity($1,$2,$3,$3,$4,$5)',[org,site,today,kind,page]);

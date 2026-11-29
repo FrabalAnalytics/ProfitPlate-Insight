@@ -6,7 +6,7 @@ test('one Inventory Manager and departments complete acceptance, rejection, retu
  const login=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);await db.exec('set role authenticated');};
  const deny=(sql,args,code='42501')=>assert.rejects(db.query(sql,args),e=>e.code===code);
  let org,main,kit,barSite,rice,kg,route,barRoute,reverse,first,receiverMember;
- const today=new Date().toISOString().slice(0,10);
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const configure=(kind,data)=>val('select public.save_stock_configuration($1,$2,$3)',[org,kind,data]);
  const packet=(filter='ALL',search='',page=1,doc=null)=>val('select public.stock_workspace_v2($1,null,$2,$3,$4,$5)',[org,page,filter,search,doc]);
  const alerts=()=>val('select public.stock_workspace_alerts($1)',[org]);

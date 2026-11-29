@@ -13,7 +13,7 @@ test('configurable stock flows preserve quantities, role scopes and an immutable
  let org,outlet,warehouse,kitchen,kg,pcs,rice,baseItem,finalItem,opening,route,transfer,baseVersion,finalVersion,supplier;
  const workspace=(site=null,page=1)=>value('select public.stock_workspace($1,$2,$3)',[org,site,page]);
  const configure=(kind,input)=>value('select public.save_stock_configuration($1,$2,$3)',[org,kind,input]);
- const request=async(kind,site,lines,extra={},id=randomUUID())=>{if(kind==='PRODUCTION'){const setup=await value('select public.processing_setup($1)',[org]),standard=setup.standards.find(s=>s.recipe_version_id===extra.recipe_version_id),recipe=(await workspace()).recipes.find(r=>r.id===extra.recipe_version_id);lines=standard.inputs.map(i=>({item_id:i.item_id,quantity:String(Number(i.quantity)*Number(extra.planned_output)/Number(recipe.yield))}));extra={...extra,processing_standard_id:standard.id,variance_reason:'Measured yield result',processing_waste:[],waste_confirmed:true};}return value('select public.request_stock_document($1,$2,$3,$4)',[org,id,{kind,submitter_name:'Stock Test',date:new Date().toISOString().slice(0,10),note:'Checked source record',...(kind==='OPENING'||kind==='GRN'||kind==='DIRECT_RECEIPT'?{destination_id:site}:{source_id:site}),...extra},lines]);};
+ const request=async(kind,site,lines,extra={},id=randomUUID())=>{if(kind==='PRODUCTION'){const setup=await value('select public.processing_setup($1)',[org]),standard=setup.standards.find(s=>s.recipe_version_id===extra.recipe_version_id),recipe=(await workspace()).recipes.find(r=>r.id===extra.recipe_version_id);lines=standard.inputs.map(i=>({item_id:i.item_id,quantity:String(Number(i.quantity)*Number(extra.planned_output)/Number(recipe.yield))}));extra={...extra,processing_standard_id:standard.id,variance_reason:'Measured yield result',processing_waste:[],waste_confirmed:true};}return value('select public.request_stock_document($1,$2,$3,$4)',[org,id,{kind,submitter_name:'Stock Test',date:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),note:'Checked source record',...(kind==='OPENING'||kind==='GRN'||kind==='DIRECT_RECEIPT'?{destination_id:site}:{source_id:site}),...extra},lines]);};
  const action=(id,choice,received=null)=>value('select public.stock_document_action($1,$2,$3,$4,$5)',[org,id,choice,'Verified physical stock',received]);
  const balance=async(site,item)=>Number((await workspace(site)).balances.find(b=>b.item_id===item)?.quantity??0);
  const approvedPost=async id=>{await login(finance);await action(id,'APPROVE');const d=(await workspace()).documents.find(d=>d.id===id);await login(['OPENING','COUNT'].includes(d.kind)?owner:storekeeper);await action(id,'POST');await login(storekeeper);};
@@ -96,7 +96,7 @@ test('configurable stock flows preserve quantities, role scopes and an immutable
   });
   await t.test('direct deliveries need supplier evidence and do not manufacture invoices',async()=>{
    await login(receiver);await denied('select public.request_stock_document($1,$2,$3,$4)',[org,randomUUID(),{kind:'DIRECT_RECEIPT',destination_id:kitchen,date:'2020-10-02',note:'Delivery'},[{item_id:rice,quantity:'5'}]],'22023');
-   const direct={supplier_id:supplier,delivery_reference:'DIRECT-001',note:'Supplier delivery note DIRECT-001',date:new Date().toISOString().slice(0,10)};
+   const direct={supplier_id:supplier,delivery_reference:'DIRECT-001',note:'Supplier delivery note DIRECT-001',date:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())};
    const id=await request('DIRECT_RECEIPT',kitchen,[{item_id:rice,quantity:'5'}],direct);
    await assert.rejects(request('DIRECT_RECEIPT',kitchen,[{item_id:rice,quantity:'5'}],{...direct,delivery_reference:'direct-001'}),e=>e.code==='22023');
    await login(finance);await action(id,'APPROVE');await login(receiver);await action(id,'POST');assert.equal(await balance(kitchen,rice),24);
@@ -111,7 +111,7 @@ test('configurable stock flows preserve quantities, role scopes and an immutable
    const line=(await value('select public.get_purchase_order($1,$2)',[org,po])).lines[0].id;
    await login(receiver);
    const grn=await value('select public.record_goods_receipt($1,$2,$3,$4,$5,true)',[org,po,randomUUID(),{date:'2020-10-02',delivery_reference:'INV-TEST-GRN'},[{order_line_id:line,accepted:'1',rejected:'1',reason:'Damaged bag'}]]);
-   const id=await request('GRN',kitchen,[],{receipt_id:grn,date:new Date().toISOString().slice(0,10)});
+   const id=await request('GRN',kitchen,[],{receipt_id:grn,date:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())});
    assert.equal(Number((await workspace()).documents.find(d=>d.id===id).lines[0].quantity),50);
    await denied('select public.request_stock_document($1,$2,$3,$4)',[org,randomUUID(),{kind:'GRN',date:'2020-10-02',note:'Duplicate',destination_id:kitchen,receipt_id:grn},[]],'22023');
    await login(finance);await action(id,'APPROVE');await login(receiver);await action(id,'POST');assert.equal(await balance(kitchen,rice),74);
@@ -121,7 +121,7 @@ test('configurable stock flows preserve quantities, role scopes and an immutable
   });
   await t.test('failed multi-line postings roll back, zero-yield batches retain losses, and disabled routes stop dispatch',async()=>{
    await login(receiver);
-   const id=await request('CONSUMPTION',kitchen,[{item_id:rice,quantity:'1'},{item_id:baseItem,quantity:'1'}],{date:new Date().toISOString().slice(0,10)});
+   const id=await request('CONSUMPTION',kitchen,[{item_id:rice,quantity:'1'},{item_id:baseItem,quantity:'1'}],{date:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())});
    await login(finance);await action(id,'APPROVE');await login(receiver);
    await denied('select public.stock_document_action($1,$2,$3,$4,null)',[org,id,'POST','Insufficient base stock'],'22023');
    assert.equal(await balance(kitchen,rice),74);
