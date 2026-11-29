@@ -1,5 +1,6 @@
 import {majorLabel,type MenuCategory} from "@/lib/menu-categories";
 import {ProfitabilitySort} from "../profitability-sort";
+import {menuReportError} from '@/lib/menu-report-errors';
 import {CategoryFilters} from "../category-filters";
 import type {Metadata} from 'next';
 import Link from 'next/link';
@@ -41,7 +42,7 @@ export default async function MenuProfitabilityPage({searchParams}:{searchParams
  if(!validDate||!validSite||!validChannel||!Object.hasOwn(states,status)||!sorts.includes(sort)||!(major==='ALL'||major==='UNCLASSIFIED'||categories.some(c=>c.major===major))||!Number.isInteger(page)||page<1||page>100000)error='Choose a valid outlet, channel, date and status.';
  else if(!sites.data?.length)error='Add an active outlet to compare your menu.';
  else if(sites.error||scope?.error||!configured||categoryResult.error)error='Menu scope could not be loaded. Refresh and check the latest database update.';
- else{const r=await client.rpc('selling_menu_profitability_sorted',{p_organisation_id:org.id,p_location_id:location,p_channel:channel,p_as_of:date,p_search:q,p_page:page,p_status:status,p_major:major,p_subcategory:subcategory,p_sort:sort});if(r.error)error=r.error.code==='22023'?r.error.message:'Profitability could not be loaded. Refresh and check the latest menu reporting update.';else packet=r.data;}
+ else{const r=await client.rpc('selling_menu_profitability_sorted',{p_organisation_id:org.id,p_location_id:location,p_channel:channel,p_as_of:date,p_search:q,p_page:page,p_status:status,p_major:major,p_subcategory:subcategory,p_sort:sort});if(r.error)error=menuReportError(r.error);else packet=r.data;}
  const money=(v:string|null|undefined)=>v==null?'Unavailable':referenceAmount(v,packet?.currency_code??org.currency_code),percent=(v:string|null|undefined)=>v==null?'Unavailable':`${displayPercent(v)}%`;
  return <WorkspaceShell {...shell}><div className="page-heading-row"><div><h1 className="workspace-title">Menu profitability</h1><p className="menu-intro">{outlet} / {major==='ALL'?'All categories':majorLabel(major,categories)}{subcategory?` / ${subcategory}`:''} / {date}</p></div>{permission.data.write&&<Link className="secondary-button" href={`/workspace/menus?organisation=${org.id}&new=1`}>Create menu item</Link>}</div>
  {permission.data.write&&<nav className="menu-setup-actions"><Link className="inline-link" href={`/workspace/menus/import?organisation=${org.id}`}>Import menu CSV</Link><Link className="inline-link" href={`/workspace/setup/categories?organisation=${org.id}`}>Menu categories</Link></nav>}
