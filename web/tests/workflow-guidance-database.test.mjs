@@ -23,7 +23,8 @@ test('guided readiness, unified openings, balance handoffs and operational month
  main=await val("select public.save_stock_configuration($1,'LOCATION',$2)",[org,{code:'MAIN',name:'Main Store',kind:'STORE'}]);kitchen=await val("select public.save_stock_configuration($1,'LOCATION',$2)",[org,{code:'KIT',name:'Kitchen',kind:'KITCHEN'}]);token=randomUUID();
 
 
- const today=new Date().toISOString().slice(0,10),month=today.slice(0,7)+'-01';
+ // The restaurant's business date can differ from UTC around midnight.
+ const today=await val("select (now() at time zone time_zone)::date::text from public.organisations where id=$1",[org]),month=today.slice(0,7)+'-01';
  const readiness=(kind='ALL',page=1)=>val('select public.setup_next_actions($1,$2,$3)',[org,kind,page]);
  const queue=(state='ALL',page=1)=>val('select public.stock_correction_queue($1,$2,$3)',[org,state,page]);
  const close=(m=month,site=null)=>val('select public.monthly_close_checklist($1,$2,$3)',[org,m,site]);
