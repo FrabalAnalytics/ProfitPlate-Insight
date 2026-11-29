@@ -14,6 +14,7 @@ for (const migration of (await readdir(new URL("../../supabase/migrations/", imp
   await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}`, import.meta.url), "utf8"));
 const emailRequests=[];
 const users = [
+ {id:"00000000-0000-0000-0000-000000000104",email:"attention-ceo@example.test"},
  {id:"00000000-0000-0000-0000-000000000101",email:"monthly-owner@example.test"},
  {id:"00000000-0000-0000-0000-000000000102",email:"monthly-counter@example.test"},
  {id:"00000000-0000-0000-0000-000000000103",email:"monthly-operations@example.test"},
@@ -117,6 +118,8 @@ for(const email of ['department-kitchen@example.test','department-bar@example.te
  const membership=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email===email).id])).rows[0].id;
  await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code,location_id) values($1,$2,'inventory',$3)",[catalogueOrg,membership,stockOutlet]);
 }
+const attentionCeo=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email==='attention-ceo@example.test').id])).rows[0].id;
+await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'ceo')",[catalogueOrg,attentionCeo]);
 const managerMember=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email==='inventory-manager@example.test').id])).rows[0].id;
 await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'inventory_manager')",[catalogueOrg,managerMember]);
 for(const email of ['kitchen-process@example.test','bar-process@example.test']){
@@ -233,6 +236,8 @@ createServer(async (request, response) => {
         revise_receiving_prices: ['p_organisation_id','p_kind','p_receipt_id','p_request_id','p_revision','p_prices','p_reason'],
         receiving_invoice_options: ['p_organisation_id','p_purchase_id'],
         link_receiving_invoice: ['p_organisation_id','p_purchase_id','p_request_id','p_revision','p_mappings'],
+        requisition_approval_attention: ['p_organisation_id','p_page'],
+        executive_margin_exposure: ['p_organisation_id','p_from','p_to','p_outlet_id','p_page'],
         purchase_price_analysis: ['p_organisation_id','p_from','p_to','p_outlet_id','p_supplier_id','p_item_id'],
         record_goods_receipt: ["p_organisation_id","p_order_id","p_request_id","p_document","p_lines","p_confirmed"],
         review_goods_receipt_void: ["p_organisation_id","p_receipt_id","p_request_id","p_reason","p_decision","p_note"],

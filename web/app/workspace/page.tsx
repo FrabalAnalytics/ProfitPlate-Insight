@@ -42,7 +42,7 @@ export default async function WorkspacePage({ searchParams }: { searchParams: Pr
   const operations=!executive&&roles.data.some(r=>r.role_code==="operations");
   const parts=new Intl.DateTimeFormat("en",{timeZone:org.time_zone,year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
   const today=["year","month","day"].map(key=>parts.find(p=>p.type===key)?.value).join("-");
-  const attention=!executive&&!operations?await client.rpc("workspace_attention",{p_organisation_id:org.id,p_queue:null,p_page:1}):null;
+  const attention=executive?await client.rpc("requisition_approval_attention",{p_organisation_id:org.id,p_page:1}):!operations?await client.rpc("workspace_attention",{p_organisation_id:org.id,p_queue:null,p_page:1}):null;
   const [salesStock,waste,weekly,monthly]=await Promise.all([client.rpc("sales_stock_queue",{p_organisation_id:org.id,p_state:"PENDING",p_page:1}),client.rpc("waste_compliance_workspace",{p_organisation_id:org.id}),client.rpc("weekly_counts_workspace",{p_organisation_id:org.id}),client.rpc("monthly_counts_workspace",{p_organisation_id:org.id})]);
   return <WorkspaceShell {...shell}>
     <div className="welcome-page">

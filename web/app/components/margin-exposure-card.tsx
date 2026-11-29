@@ -1,0 +1,5 @@
+import Link from 'next/link';import {referenceAmount} from '@/lib/reference-prices';import {exposureValueState,type MarginExposure} from '@/lib/margin-exposure';
+export function MarginExposureCard({org,from,to,outlet,packet}:{org:string;from:string;to:string;outlet:string;packet:MarginExposure|null}){
+ const state=packet?exposureValueState(packet):null,value=!packet?'Unavailable':state==='VALUED'||state==='ZERO'?referenceAmount(packet.known_total,packet.currency):state==='INCOMPLETE'?'Incomplete':'No recorded exposure';
+ return <article className="welcome-metric welcome-exposure" aria-label="Estimated margin exposure"><span>{packet?.partial?'Known est. margin exposure':'Est. margin exposure'}</span><strong>{value}</strong><small>{from} to {to}{outlet?' / selected outlet':' / all permitted outlets'}</small><Link href={`/workspace/performance/exposure?${new URLSearchParams({organisation:org,from,to,...(outlet?{location:outlet}:{})})}`}>View exposure breakdown</Link><small className="welcome-as-of">{packet?.partial?'Some prices, losses or reporting are incomplete':'Price pressure and operational losses / estimated'}</small></article>;
+}

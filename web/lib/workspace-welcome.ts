@@ -4,10 +4,17 @@ import type {WasteWorkspacePacket} from './waste-accountability';
 import type {WeeklyRow} from './inventory-accountability';
 export type WelcomeTask={id:string;label:string;detail:string;count:number;unit:string;href:string;priority:number;action?:string};
 export type CountWelcome={backlog:number;review_waiting:number;posting_waiting?:number;calendar_gaps:number;rows:WeeklyRow[]};
+export function welcomeAttentionScope(packet:AttentionPacket|null,executive:boolean){return !packet||!executive?packet:{...packet,queues:packet.queues.filter(q=>['REQUEST_APPROVAL','REQUISITION_APPROVAL'].includes(q.queue)),records:packet.records.filter(r=>['REQUEST_APPROVAL','REQUISITION_APPROVAL'].includes(r.queue))};}
+export function purchasePriceTasks(org:string,from:string,to:string,outlet:string,materials:number,vendors:number):WelcomeTask[]{
+ const base={organisation:org,from,to,...(outlet?{outlet}:{})},rows:WelcomeTask[]=[];
+ if(materials>0)rows.push({id:'received-price-materials',label:'Recorded material price increases',detail:'Compared with the preceding period / excludes unreceived PO quotes',count:materials,unit:'material comparisons',priority:1,href:`/workspace/purchases/prices?${new URLSearchParams({...base,view:'MATERIALS'})}`});
+ if(vendors>0)rows.push({id:'received-price-vendors',label:'Vendor price inflation',detail:'Like-for-like materials with a prior purchase price',count:vendors,unit:'vendors',priority:1,href:`/workspace/purchases/prices?${new URLSearchParams({...base,view:'VENDORS'})}`});
+ return rows;
+}
 export function welcomeTasks(org:string,attention:AttentionPacket|null,waste:WasteWorkspacePacket|null,weekly:CountWelcome|null,monthly:CountWelcome|null){
  const rows:WelcomeTask[]=[];
  const add=(id:string,label:string,count:number,unit:string,href:string,priority=2,detail='')=>{if(count>0)rows.push({id,label,count,unit,href,priority,detail});};
- for(const q of attention?.queues??[])add(q.queue,attentionLabels[q.queue]??q.queue,q.count,'records',`/workspace/tasks?${new URLSearchParams({organisation:org,queue:q.queue})}`,q.overdue?0:2,q.overdue?`${q.overdue} waiting over 24 hours`:'');
+ for(const q of attention?.queues??[])add(q.queue,attentionLabels[q.queue]??q.queue,q.count,'records',`/workspace/tasks?${new URLSearchParams({organisation:org,queue:q.queue})}`,q.overdue?0:['REQUISITION_APPROVAL','REQUEST_APPROVAL','DIRECT_RECEIVING'].includes(q.queue)?1:2,q.overdue?`${q.overdue} waiting over 24 hours`:'');
  if(waste){
   add('waste-overdue','Waste reports overdue',waste.overdue,'centre-days',`/workspace/inventory/waste/daily?organisation=${org}&state=OVERDUE`,0,'Earlier reporting dates');
   const own=(waste.today_rows??[]).filter(r=>r.can_confirm&&!r.state.startsWith('COMPLETE_')&&r.state!=='CLOSED'&&r.state!=='OVERDUE');
