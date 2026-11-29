@@ -24,9 +24,15 @@ test('recipe estimates calculate each material price once without changing finan
   const reset=async()=>{await db.exec('reset role');await scalar("select setval('public.cost_lookup_probe',1,false)");await login(owner);};
   const calls=async()=>{await db.exec('reset role');const n=await scalar('select last_value::integer from public.cost_lookup_probe');await login(owner);return n;};
   await reset();const before=await estimate(),beforeCalls=await calls();
+  // Equivalent stored SQL can have different whitespace/case after SQL Editor use.
+  // The first 078 release incorrectly depended on exact text matching.
+  await db.exec('reset role');const original=await scalar("select pg_get_functiondef('private.pp_recipe_cost(uuid,uuid,date,numeric,uuid[])'::regprocedure)");
+  const reformatted=original.replace(' ), priced as (',' ),\n\tPRICED AS (').replace('cross join lateral(select private.pp_effective_material_cost','CROSS JOIN LATERAL(SELECT private.pp_effective_material_cost');assert.notEqual(reformatted,original);await db.exec(reformatted);await login(owner);assert.deepEqual(await estimate(),before);
   const migration=await readFile(new URL('../supabase/migrations/202611290078_recipe_cost_lookup_performance.sql',import.meta.url),'utf8');await db.exec('reset role');await db.exec(migration);await login(owner);
   await t.test('recursive costs and source metadata are identical, with one lookup per material',async()=>{await reset();const after=await estimate(),afterCalls=await calls();assert.deepEqual(after,before);assert.equal(Number(after.batch_cost),45);assert.equal(afterCalls,3);assert.ok(beforeCalls>afterCalls*5,JSON.stringify({beforeCalls,afterCalls}));console.log('Material lookup counts:',{before:beforeCalls,after:afterCalls});});
+  await t.test('replacement accepts equivalent stored SQL formatting and preserves the function contract',async()=>{await db.exec('reset role');const f=await scalar("select pg_get_functiondef('private.pp_recipe_cost(uuid,uuid,date,numeric,uuid[])'::regprocedure)");assert.ok(f.includes('material_costs as materialized'));assert.ok(f.includes('SECURITY DEFINER'));assert.equal(await scalar("select has_function_privilege('authenticated','private.pp_recipe_cost(uuid,uuid,date,numeric,uuid[])','execute')"),false);await login(owner);});
   await t.test('reapplying the performance migration is harmless',async()=>{await db.exec('reset role');await db.exec(migration);await login(owner);assert.deepEqual(await estimate(),before);});
+  await t.test('standalone retry clears the aborted first attempt before applying the corrected definition',async()=>{await db.exec('reset role');await db.exec('begin;');await assert.rejects(db.exec("do $$begin raise exception 'Compatibility check rejected';end$$;"));await db.exec('rollback;\n'+migration);await login(owner);assert.deepEqual(await estimate(),before);});
   await t.test('outsiders still cannot obtain recipe financial estimates',async()=>{await login(other);await assert.rejects(estimate(),e=>e.code==='42501');});
  }finally{await db.close();}
 });
