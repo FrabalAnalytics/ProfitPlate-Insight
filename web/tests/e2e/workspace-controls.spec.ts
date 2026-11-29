@@ -20,3 +20,12 @@ test('CEO sees received-price controls and an exposure metric beside stock, with
  await page.goto(`/workspace?organisation=${org}&from=2020-10-02&to=2020-10-03`);await expect(metric).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:info.outputPath('ceo-controls-mobile.png'),fullPage:true});
  await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page).toHaveURL(/\/login$/);await login(page,'procurement@example.test');await page.goto(`/workspace/performance/exposure?organisation=${org}`);await expect(page.getByRole('main').getByRole('alert')).toContainText('outside your financial access');
 });
+
+for(const [label,email] of [['Finance','reader@example.test'],['Operations Manager','operations@example.test'],['Administrator','attention-admin@example.test']]){
+ test(`${label} sees margin exposure beside stock and can open the dated breakdown`,async({page})=>{
+  await login(page,email);const metric=page.getByRole('article',{name:'Estimated margin exposure'});await expect(metric).toBeVisible();await expect(page.locator('.welcome-metrics>article').nth(0)).toHaveClass(/welcome-stock/);await expect(page.locator('.welcome-metrics>article').nth(1)).toHaveClass(/welcome-exposure/);await metric.getByRole('link',{name:'View exposure breakdown'}).click();await expect(page.getByRole('heading',{name:'Estimated margin exposure',exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Margin exposure components'})).toBeVisible();await page.getByText('Which dates are included?',{exact:true}).click();await expect(page.getByText(/From and Through include both dates/)).toBeVisible();await expect(page.getByText(/Stock value is a current balance/)).toBeVisible();
+ });
+}
+test('outlet-scoped Operations and Inventory do not see consolidated financial exposure',async({page})=>{
+ for(const email of ['operations-scoped@example.test','inventory@example.test']){await login(page,email);await expect(page.getByRole('region',{name:'Needs Attention',exact:true})).toBeVisible();await expect(page.getByRole('article',{name:'Estimated margin exposure'})).toHaveCount(0);await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page).toHaveURL(/\/login$/);}
+});

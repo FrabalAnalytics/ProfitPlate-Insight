@@ -23,6 +23,7 @@ import {WelcomeAttention} from './welcome-attention';
 type Props={organisation:string;roles:{role_code:string;location_id:string|null}[];navigation:NavigationAccess;timeZone:string;today:string;currency:string;from:string;to:string;location:string;executive:boolean;operations:boolean;attention:AttentionPacket|null;attentionError:boolean;waste:WasteWorkspacePacket|null;wasteError:boolean;weekly:WeeklyWorkspacePacket|null;weeklyError:boolean;monthly:WeeklyWorkspacePacket|null;monthlyError:boolean;salesPending:number;salesError:boolean};
 export async function WorkspaceWelcome(p:Props){
  const {organisation:org,roles,executive,operations}=p,nav=workspaceNavigation(roles,p.navigation),client=await createClient();
+ const exposureAccess=roles.some(r=>r.location_id===null&&['ceo','finance','operations','restaurant_admin'].includes(r.role_code));
  const financial=nav.overview&&!operations,valid=validBusinessDate(p.from)&&validBusinessDate(p.to)&&p.from<=p.to&&(!p.location||isUuid(p.location));
  const review=roles.some(r=>reviewRoles.includes(r.role_code));
  const admin=roles.some(r=>r.role_code==='restaurant_admin'&&r.location_id===null)&&!executive;
@@ -34,8 +35,8 @@ export async function WorkspaceWelcome(p:Props){
   executive&&valid?client.rpc('executive_profitability_briefing',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_location_id:p.location||null}):null,
   admin?client.rpc('setup_workspace',{p_organisation_id:org}):null,
   client.rpc('stock_correction_queue',{p_organisation_id:org,p_state:'ALL',p_page:1}),
-  executive&&valid?client.rpc('executive_margin_exposure',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_outlet_id:p.location||null,p_page:1}):null,
-  !executive&&!operations&&(financial||nav.purchases)&&valid?client.rpc('purchase_price_analysis',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_outlet_id:p.location||null,p_supplier_id:null,p_item_id:null}):null,
+  exposureAccess&&valid?client.rpc('executive_margin_exposure',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_outlet_id:p.location||null,p_page:1}):null,
+  !exposureAccess&&!operations&&(financial||nav.purchases)&&valid?client.rpc('purchase_price_analysis',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_outlet_id:p.location||null,p_supplier_id:null,p_item_id:null}):null,
  ]);
  const rows=welcomeTasks(org,welcomeAttentionScope(p.attention,executive),p.waste,p.weekly,p.monthly),issues:string[]=[];
  const path=(route:string,params:Record<string,string>={})=>`${route}?${new URLSearchParams({organisation:org,...params})}`;
@@ -63,7 +64,7 @@ export async function WorkspaceWelcome(p:Props){
  const exposure=exposureResult?.data as MarginExposure|null,price=priceResult?.data as PriceAnalysis|null;
  if(exposureResult?.error)issues.push('Margin exposure and confirmed price checks could not be loaded.');
  if(priceResult?.error&&priceResult.error.code!=='42501')issues.push('Recorded purchase-price checks could not be loaded.');
- rows.push(...purchasePriceTasks(org,p.from,p.to,p.location,exposure?.material_increases??price?.materials.filter(r=>Number(r.impact)>0&&Number(r.prior_price)>0).length??0,exposure?.vendor_increases??price?.vendors.filter(r=>Number(r.inflation_percent)>0).length??0));
+ if(!operations)rows.push(...purchasePriceTasks(org,p.from,p.to,p.location,exposure?.material_increases??price?.materials.filter(r=>Number(r.impact)>0&&Number(r.prior_price)>0).length??0,exposure?.vendor_increases??price?.vendors.filter(r=>Number(r.inflation_percent)>0).length??0));
  const owner=briefing?.data as ExecutiveBriefing|null;
  if(briefing?.error)issues.push('Purchase-price and stock-handover warnings could not be loaded.');
  add('price-pressure','PO quote price increases',owner?.po_exposure?.open??0,'material lines',path('/workspace/performance',{from:p.from,to:p.to,...(p.location?{location:p.location}:{})})+'#executive-po-prices',1,'Issued quotes / potential cost pressure');
@@ -83,9 +84,9 @@ export async function WorkspaceWelcome(p:Props){
  const next=[...(p.weekly?.rows??[]).filter(r=>r.state==='UPCOMING').map(r=>({row:r,monthly:false})),...(p.monthly?.rows??[]).filter(r=>r.state==='UPCOMING').map(r=>({row:r,monthly:true}))].sort((a,b)=>a.row.cutoff.localeCompare(b.row.cutoff))[0];
  const periodLabel=valid?`${p.from} to ${p.to}`:'Invalid reporting dates';
  return <>
- <section className={`welcome-metrics${executive?' welcome-executive-metrics':''}`} aria-label={executive?'CEO performance metrics':'Workspace summary'}>
+ <section className={`welcome-metrics${exposureAccess?' welcome-executive-metrics':''}`} aria-label={executive?'CEO performance metrics':'Workspace summary'}>
  {(nav.inventory||financial||operations)&&<CurrentStockCard org={org} timeZone={p.timeZone} compact/>}
- {executive&&<MarginExposureCard org={org} from={p.from} to={p.to} outlet={p.location} packet={exposure}/>}
+ {exposureAccess&&<MarginExposureCard org={org} from={p.from} to={p.to} outlet={p.location} packet={exposure}/>}
  {financial&&<><article className="welcome-metric"><span>Recorded net sales</span><strong>{overview?.summary.lines?referenceAmount(overview.summary.net_revenue,p.currency):overview?'No sales recorded':'Unavailable'}</strong><small>{periodLabel}</small><Link href={path('/workspace/overview',{from:p.from,to:p.to,...(p.location?{location:p.location}:{})})}>View sales</Link></article><article className="welcome-metric"><span>Est. gross profit margin</span><strong>{overview?.summary.lines&&overview.summary.food_margin_percent!==null?`${displayPercent(overview.summary.food_margin_percent)}%`:'Unavailable'}</strong><small>{overview?.summary.missing_lines?`${overview.summary.missing_lines} sales lines need costs`:'Ingredients and packaging basis'}</small><Link href={path('/workspace/overview',{from:p.from,to:p.to,...(p.location?{location:p.location}:{})})}>View margins</Link></article></>}
  {operations&&<article className="welcome-metric"><span>Menus above cost target</span><strong>{opsRisk??'Unavailable'}</strong><small>Your permitted outlets / current estimates</small><Link href={path('/workspace/performance')}>View operational overview</Link></article>}
  {progress&&<article className="welcome-metric"><span>Setup readiness</span><strong>{progress.completed} / {progress.total}</strong><small>Stages ready</small><Link href={path('/workspace/setup')}>Continue setup</Link></article>}

@@ -14,6 +14,7 @@ for (const migration of (await readdir(new URL("../../supabase/migrations/", imp
   await db.exec(await readFile(new URL(`../../supabase/migrations/${migration}`, import.meta.url), "utf8"));
 const emailRequests=[];
 const users = [
+ {id:"00000000-0000-0000-0000-000000000105",email:"attention-admin@example.test"},
  {id:"00000000-0000-0000-0000-000000000104",email:"attention-ceo@example.test"},
  {id:"00000000-0000-0000-0000-000000000101",email:"monthly-owner@example.test"},
  {id:"00000000-0000-0000-0000-000000000102",email:"monthly-counter@example.test"},
@@ -118,6 +119,8 @@ for(const email of ['department-kitchen@example.test','department-bar@example.te
  const membership=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email===email).id])).rows[0].id;
  await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code,location_id) values($1,$2,'inventory',$3)",[catalogueOrg,membership,stockOutlet]);
 }
+const attentionAdmin=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email==='attention-admin@example.test').id])).rows[0].id;
+await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'restaurant_admin')",[catalogueOrg,attentionAdmin]);
 const attentionCeo=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email==='attention-ceo@example.test').id])).rows[0].id;
 await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'ceo')",[catalogueOrg,attentionCeo]);
 const managerMember=(await db.query('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[catalogueOrg,users.find(u=>u.email==='inventory-manager@example.test').id])).rows[0].id;
