@@ -119,8 +119,8 @@ export async function receiveOrder(_state: PurchaseActionState, form: FormData):
  const client=await orderAccess(organisation,order,"receive");
  if(!client||!isUuid(request))return {error:"Inventory / Receiving access is required. A different colleague must receive orders you prepared or issued."};
  let lines;try{lines=JSON.parse(String(form.get("receipt_lines")??"[]"));}catch{return {error:"Check accepted and rejected quantities."};}
- const result=await client.rpc("record_goods_receipt",{p_organisation_id:organisation,p_order_id:order,p_request_id:request,p_document:{date:String(form.get("received_on")??""),delivery_reference:String(form.get("delivery_reference")??""),notes:String(form.get("notes")??"")},p_lines:lines,p_confirmed:form.get("confirmed")==="on"});
- if(result.error)return {error:workflowError(result.error)};refreshProcurement();redirect(`/workspace/purchases/orders?${new URLSearchParams({organisation,order,result:"received",receipt:result.data})}`);
+ const result=await client.rpc("record_goods_receipt",{p_organisation_id:organisation,p_order_id:order,p_request_id:request,p_document:{stock_site_id:String(form.get("stock_site_id")??""),date:String(form.get("received_on")??""),delivery_reference:String(form.get("delivery_reference")??""),notes:String(form.get("notes")??"")},p_lines:lines,p_confirmed:form.get("confirmed")==="on"});
+ if(result.error)return {error:workflowError(result.error)};refreshProcurement();redirect(`/workspace/purchases/receipts?${new URLSearchParams({organisation,order,result:"received",receipt:result.data})}`);
 }
 export async function reviewReceiptVoid(_state: PurchaseActionState, form: FormData): Promise<PurchaseActionState> {
  const organisation=String(form.get("organisation")??""),order=String(form.get("order")??""),receipt=String(form.get("receipt")??""),request=String(form.get("request")??"");

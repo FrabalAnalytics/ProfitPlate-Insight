@@ -110,11 +110,9 @@ test('configurable stock flows preserve quantities, role scopes and an immutable
    await value('select public.issue_purchase_order($1,$2,1,true)',[org,po]);
    const line=(await value('select public.get_purchase_order($1,$2)',[org,po])).lines[0].id;
    await login(receiver);
-   const grn=await value('select public.record_goods_receipt($1,$2,$3,$4,$5,true)',[org,po,randomUUID(),{date:'2020-10-02',delivery_reference:'INV-TEST-GRN'},[{order_line_id:line,accepted:'1',rejected:'1',reason:'Damaged bag'}]]);
-   const id=await request('GRN',kitchen,[],{receipt_id:grn,date:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())});
-   assert.equal(Number((await workspace()).documents.find(d=>d.id===id).lines[0].quantity),50);
+   const grn=await value('select public.record_goods_receipt($1,$2,$3,$4,$5,true)',[org,po,randomUUID(),{date:new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),stock_site_id:kitchen,delivery_reference:'INV-TEST-GRN'},[{order_line_id:line,accepted:'1',rejected:'1',reason:'Damaged bag'}]]);
    await denied('select public.request_stock_document($1,$2,$3,$4)',[org,randomUUID(),{kind:'GRN',date:'2020-10-02',note:'Duplicate',destination_id:kitchen,receipt_id:grn},[]],'22023');
-   await login(finance);await action(id,'APPROVE');await login(receiver);await action(id,'POST');assert.equal(await balance(kitchen,rice),74);
+   await login(finance);const review=await value('select public.grn_stock_review($1,$2)',[org,grn]);const id=await value("select public.review_grn_and_post_stock($1,$2,$3,$4,$5,'APPROVE','Checked delivery')",[org,grn,randomUUID(),review.evidence,kitchen]);assert.ok(id);assert.equal(await balance(kitchen,rice),74);await login(receiver);
    const voidRequest=await value("select public.review_goods_receipt_void($1,$2,$3,'Wrong delivery','REQUEST','')",[org,grn,randomUUID()]);
    await login(finance);await denied("select public.review_goods_receipt_void($1,$2,$3,'','APPROVE','Check stock')",[org,grn,voidRequest],'22023');
    await value("select public.review_goods_receipt_void($1,$2,$3,'','REJECT','Keep posted source and use reviewed stock correction')",[org,grn,voidRequest]);

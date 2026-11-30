@@ -139,3 +139,9 @@
 .invoice-facts{display:grid;grid-template-columns:1fr 1.4fr 1fr 1fr;gap:1.25rem;margin:1rem 0 1.5rem}.invoice-facts>div{display:flex;flex-direction:column;gap:.3rem;min-width:0}.invoice-facts span,.invoice-facts small{font-size:.8rem;color:var(--muted-foreground,#647570)}.invoice-facts strong{overflow-wrap:anywhere;font-size:1rem}.invoice-audit>summary,.invoice-matching summary{cursor:pointer;font-weight:600;padding:.5rem 0}.invoice-matching details+details{margin-top:.75rem}.invoice-review-action{margin-top:1rem;border-top:1px solid #d8e4de;padding-top:.5rem}.invoice-current .invoice-nav{margin-top:1rem}.invoice-audit .record-edit{display:inline-block;margin-top:1rem}@media(max-width:760px){.invoice-facts{grid-template-columns:1fr 1fr}}
 
 .po-last-price input[readonly]{background:var(--background);color:var(--brand);font-weight:600;cursor:default}.po-last-price small{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+
+/* Keep receiving comparisons readable without oversized columns. */
+.app-content .workspace-main .grn-review-panel .data-table { min-width: 820px; }
+.app-content .workspace-main .grn-review-panel .data-table :is(th,td) { padding: 9px 8px; min-width: 56px; }
+.app-content .workspace-main .grn-review-panel .data-table thead th { white-space: normal; letter-spacing: .02em; }
+.app-content .workspace-main .grn-review-panel .data-table tbody th { min-width: 135px; }
