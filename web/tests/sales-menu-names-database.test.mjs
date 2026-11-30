@@ -94,9 +94,9 @@ test('name-first sales imports preserve menu identities, saved matches and stock
   await t.test('direct RPC callers cannot bypass row-match validation',async()=>{
    for(const menu_rows of [null,[],{'0':'MENU001'},{'101':'MENU001'},{'1':5},{'1':''}])await rejects(stage(csv([row({4:'BAD-MAP'})]),{maps:{menu_rows}}));
   });
-  await t.test('other businesses, read-only users and anonymous callers cannot set or inspect mappings',async()=>{
+  await t.test('Finance can match POS names while outsiders and direct table access remain blocked',async()=>{
    await login(other);await rejects(choices(),'42501');await rejects(scalar('select public.sales_training_sample($1)',[org]),'42501');await rejects(stage(csv([row({4:'FOREIGN'})])),'42501');
-   await db.exec('reset role');const m=await scalar('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[org,finance]);await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'finance')",[org,m]);await login(finance);await rejects(choices(),'42501');await rejects(scalar('select * from private.sales_menu_name_matches'),'42501');await db.exec('reset role;set role anon');await rejects(choices(),'42501');
+   await db.exec('reset role');const m=await scalar('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[org,finance]);await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'finance')",[org,m]);await login(finance);assert.ok((await choices()).options.length>0);await rejects(scalar('select * from private.sales_menu_name_matches'),'42501');await db.exec('reset role;set role anon');await rejects(choices(),'42501');
   });
  }finally{await db.close();}
 });

@@ -65,7 +65,8 @@ test('dated POS consumption reconciles stock without double depletion', async t 
    assert.equal(await read("select occurred_on::text from public.stock_ledger where document_id=$1",[doc]),'2020-01-15');
    const dup=await stage(csv([row()]));await post(dup);assert.equal((await queue()).total,1);assert.equal(Number(await balance()),98);
   });
-  await t.test('new sales consume automatically; insufficient dated stock stays actionable',async()=>{
+  await t.test('Finance imports consume automatically; insufficient dated stock stays actionable',async()=>{
+   await db.exec('reset role');const fm=await scalar('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[org,finance]);await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'finance')",[org,fm]);await login(finance);
    await post(await stage(csv([row({4:'AUTO',7:'3',8:'4500',11:'4500'})])));assert.equal(Number(await balance()),95);
    await post(await stage(csv([row({4:'SHORT',7:'200',8:'300000',11:'300000'})])));const q=await queue();assert.equal(q.pending,1);assert.match(q.rows.find(r=>r.state==='PENDING').reason,/Insufficient dated stock/);assert.equal(Number(await balance()),95);
   });
@@ -74,7 +75,6 @@ test('dated POS consumption reconciles stock without double depletion', async t 
    // Resolve the deliberately short receipt before opening this count: isolate this scenario.
    await db.exec('reset role');
    await db.query("insert into private.monthly_count_programmes values($1,$2,'2020-01-01',true,16,'23:59','Africa/Lagos',24,'Ada')",[org,centre]);
-   const fm=await scalar('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[org,finance]);await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code) values($1,$2,'finance')",[org,fm]);
    await login(procurement);const c=await scalar("select public.start_monthly_count_actual($1,$2,'2020-01-16','2020-01-16','AFTER_CLOSING','')",[org,centre]);
    let d=await scalar('select public.monthly_count_detail($1,$2)',[org,c]);assert.equal(Number(d.lines[0].book),95);
    await scalar('select public.save_monthly_count($1,$2,0,$3,$4,true,$5,$6,false)',[org,c,randomUUID(),[{item_id:ingredient,physical:'90',note:'Counted'}],'Ada','Physical check']);
@@ -83,10 +83,10 @@ test('dated POS consumption reconciles stock without double depletion', async t 
    // Remove the deliberately invalid shortage fixture only after verifying the production gate.
    await db.exec('reset role');await db.query("update private.sales_stock_jobs set state='EXCLUDED',reason='Isolated shortage fixture' where organisation_id=$1 and state='PENDING'",[org]);await login(owner);
    await scalar("select public.weekly_count_action($1,$2,2,$3,'POST','Posted')",[org,c,randomUUID()]);assert.equal(Number(await balance()),90);
-   await login(owner);await post(await stage(csv([row({4:'LATE',7:'2',8:'3000',11:'3000'})])));const job=(await queue()).rows.find(r=>r.transaction_ref==='LATE');assert.equal(job.state,'PENDING');assert.equal(Number(await balance()),90);
+   await login(finance);await post(await stage(csv([row({4:'LATE',7:'2',8:'3000',11:'3000'})])));const job=(await queue()).rows.find(r=>r.transaction_ref==='LATE');assert.equal(job.state,'PENDING');assert.equal(Number(await balance()),90);
    let plan=await scalar('select public.sales_stock_review($1,$2)',[org,job.id]);assert.deepEqual(plan.errors,[]);assert.equal(plan.needs_review,true);assert.equal(plan.can_reconcile,false);
-   await rejects(scalar('select public.resolve_sales_stock($1,$2,$3,true,$4)',[org,job.id,plan.evidence,'Checked late sales']),'42501');
-   await login(finance);plan=await scalar('select public.sales_stock_review($1,$2)',[org,job.id]);assert.equal(plan.can_reconcile,true);
+   await login(finance);await rejects(scalar('select public.resolve_sales_stock($1,$2,$3,true,$4)',[org,job.id,plan.evidence,'Checked late sales']),'42501');
+   await login(owner);plan=await scalar('select public.sales_stock_review($1,$2)',[org,job.id]);assert.equal(plan.can_reconcile,true);
    const args=[org,job.id,plan.evidence,'Reconcile fulfilled sales already counted'];const doc=await scalar('select public.resolve_sales_stock($1,$2,$3,true,$4)',args);assert.ok(doc);assert.equal(Number(await balance()),90);await scalar('select public.resolve_sales_stock($1,$2,$3,true,$4)',args);assert.equal(Number(await balance()),90);
    const completed=await scalar('select public.sales_stock_review($1,$2)',[org,job.id]);assert.equal(completed.state,'RECONCILED');assert.equal(completed.needs_review,false);assert.deepEqual(completed.errors,[]);
    d=await scalar('select public.monthly_count_detail($1,$2)',[org,c]);assert.equal(Number(d.lines[0].book),95);assert.equal(Number(d.sales_reconciliations[0].book_delta),-2);assert.equal(d.state,'POSTED');

@@ -138,19 +138,32 @@ test('sales imports reconcile source receipts, pin menu versions and expose inco
    await db.exec('reset role'); await db.query("update public.organisations set currency_code='USD' where id=$1",[org]); await login(owner); await rejects(summary()); await rejects(overview());
    await db.exec('reset role'); await db.query("update public.organisations set currency_code='NGN' where id=$1",[org]); await login(owner);
   });
-  await t.test('sales revenue and source files are visible to admin, finance, CEO and business Operations; only admin can write',async()=>{
+  await t.test('sales revenue and source files are visible to admin, finance, CEO and business Operations; Finance and admin can import without setup access',async()=>{
    await db.exec('reset role');
    for(const [id,role,scope] of [[finance,'finance',null],[ceo,'ceo',null],[procurement,'procurement',null],[operations,'operations',null],[scoped,'restaurant_admin',location]]) {
     const m=await scalar('insert into public.organisation_memberships(organisation_id,user_id) values($1,$2) returning id',[org,id]);
     await db.query('insert into public.membership_roles(organisation_id,membership_id,role_code,location_id) values($1,$2,$3,$4)',[org,m,role,scope]);
    }
    await db.query('insert into private.platform_admins(user_id) values($1)',[founder]);
-   for(const id of [finance,ceo,operations]) { await login(id); assert.equal((await detail(batch)).state,'POSTED'); assert.ok((await summary()).lines>0); assert.ok((await overview()).summary.lines>0); assert.equal((await scalar('select public.workspace_navigation_access($1)',[org])).overview,true); await rejects(stage(csv([row()])),'42501'); await rejects(post(batch),'42501'); }
+   for(const id of [ceo,operations]) { await login(id); assert.equal((await detail(batch)).state,'POSTED'); assert.ok((await summary()).lines>0); assert.ok((await overview()).summary.lines>0); assert.equal((await scalar('select public.workspace_navigation_access($1)',[org])).overview,true); await rejects(stage(csv([row()])),'42501'); await rejects(post(batch),'42501'); }
+   await login(finance);assert.deepEqual(await scalar('select public.sales_import_access($1)',[org]),{read:true,write:true});
+   assert.equal((await scalar('select public.menu_access($1)',[org])).write,false);
+   const sample=await scalar('select public.sales_training_sample($1)',[org]);assert.ok(sample.menu_name);
+   const choices=await scalar("select public.sales_menu_choices($1,'PRIMARY','2020-01-15','',0)",[org]);assert.ok(choices.options.length>0);
+   const financeBatch=await stage(csv([row({4:'FINANCE-081'})]));await rejects(post(financeBatch,{}));assert.equal((await detail(financeBatch)).state,'REVIEW');
+   assert.equal((await post(financeBatch)).new_lines,1);assert.equal((await post(financeBatch)).already_posted,true);
+   const duplicate=await stage(csv([row({4:'FINANCE-081'})]));assert.equal((await detail(duplicate)).report.duplicates,1);await post(duplicate);
+   const cancelled=await stage(csv([row({4:'FINANCE-CANCEL'})]));await scalar('select public.cancel_sales_import($1,$2)',[org,cancelled]);assert.equal((await detail(cancelled)).state,'CANCELLED');
+   await rejects(stage(csv([row({4:'CROSS-TENANT'})]),{tenant:otherOrg}),'42501');
+   await rejects(publishMenu({code:'FINANCE-CANNOT-EDIT-MENU'}),'42501');
    for(const id of [other,procurement,scoped,founder]) {
     await login(id); await rejects(detail(batch),'42501'); await rejects(summary(),'42501'); await rejects(overview(),'42501'); assert.equal((await scalar('select public.workspace_navigation_access($1)',[org])).overview,false); await rejects(stage(csv([row()])),'42501');
     await rejects(scalar('select public.sales_import_source($1,$2)',[org,batch]),'42501'); assert.equal(await scalar('select count(*)::int from public.sales_lines where organisation_id=$1',[org]),0);
    }
    await login(other); assert.equal((await scalar('select public.sales_import_history($1,1)',[otherOrg])).total,0);
+   await db.exec('reset role');const scopedMember=await scalar('select id from public.organisation_memberships where organisation_id=$1 and user_id=$2',[org,scoped]);await db.query("insert into public.membership_roles(organisation_id,membership_id,role_code,location_id) values($1,$2,'finance',$3)",[org,scopedMember,location]);await login(scoped);assert.equal((await scalar('select public.sales_import_access($1)',[org])).write,false);await rejects(stage(csv([row({4:'SCOPED-FINANCE'})])),'42501');
+   await db.exec('reset role');await db.query("update public.organisation_memberships set status='inactive' where organisation_id=$1 and user_id=$2",[org,finance]);await login(finance);assert.equal((await scalar('select public.sales_import_access($1)',[org])).write,false);await rejects(stage(csv([row({4:'REVOKED-FINANCE'})])),'42501');
+
    await db.exec('reset role; set role anon'); await rejects(detail(batch),'42501'); await rejects(overview(),'42501');
   });
  } finally { await db.close(); }

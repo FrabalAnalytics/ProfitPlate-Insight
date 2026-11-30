@@ -46,7 +46,7 @@ test('sales receipts reconcile and produce discounted period revenue without dup
  await page.getByLabel('Customer total for S001 (Main outlet)',{exact:true}).fill('3000'); await save(page);
  const downloadPromise=page.waitForEvent('download'); await page.getByRole('button',{name:'Download original sales CSV',exact:true}).click();
  const download=await downloadPromise, path=testInfo.outputPath('original-sales.csv'); await download.saveAs(path); expect(await readFile(path,'utf8')).toBe(source);
- await setPeriod(page,'2020-06-01'); await expect(card(page,'Recorded net sales')).toContainText('NGN 4,350.00'); await expect(card(page,'Estimated food cost')).toContainText('NGN 2,700.00');
+ await setPeriod(page,'2020-06-01'); await expect(card(page,'Recorded net sales')).toContainText('NGN 4,350.00'); await expect(card(page,'Est. recipe & item cost')).toContainText('NGN 2,700.00');
  await expect(card(page,'Estimated food margin')).toContainText('NGN 1,650.00'); await expect(card(page,'Estimated food margin')).toContainText('37.93%'); await expect(page.locator('.sales-period-facts')).toContainText('2 receipts');
  await expect(page.locator('.sales-period-facts')).toContainText('3 menu units sold');
  await expect(page.getByText('Preparing your workspace…',{exact:true})).toHaveCount(0); await expect(page.locator('.sales-summary-cards')).toBeVisible();
@@ -80,7 +80,7 @@ test('missing ingredient costs keep recorded revenue visible and block full peri
  await openSales(page); await upload(page,headers+'ORG001,POS_TEST,PRIMARY,2020-06-03,UNCOSTED,L1,SALES-NOCOST,1,1000,0,0,1000,DINE_IN,NORMAL,,PAID','uncosted-sales.csv');
  await page.getByLabel('Customer total for UNCOSTED (Main outlet)',{exact:true}).fill('1000'); await save(page);
  await setPeriod(page,'2020-06-01','2020-06-03'); await expect(card(page,'Recorded net sales')).toContainText('NGN 6,850.00');
- await expect(card(page,'Estimated food cost')).toContainText('Incomplete'); await expect(card(page,'Estimated food margin')).toContainText('Unavailable');
+ await expect(card(page,'Est. recipe & item cost')).toContainText('Incomplete'); await expect(card(page,'Estimated food margin')).toContainText('Unavailable');
  await expect(page.locator('.sales-missing')).toContainText('1 sales line needs usable costs');
  await expect(page.getByRole('link',{name:/Sales uncosted dish.*2020-06-03/})).toBeVisible();
 });
@@ -93,11 +93,10 @@ test('combo rows block the whole file and an unposted attempt can be cancelled',
  await expect(page.getByRole('button',{name:'Download original sales CSV',exact:true})).toBeVisible();
 });
 
-test('finance can review sales and period estimates without upload or posting controls',async({page})=>{
- await openSales(page,'reader@example.test'); await expect(page.getByText(/You have read-only sales access/)).toBeVisible();
- await expect(page.getByRole('link',{name:'Import sales',exact:true})).toHaveCount(0); await setPeriod(page,'2020-06-01');
- await expect(card(page,'Recorded net sales')).toContainText('NGN 4,350.00');
- await page.getByRole('link',{name:'Review sales import pilot-sales.csv',exact:true}).click();
- await expect(page.getByRole('button',{name:'Download original sales CSV',exact:true})).toBeVisible();
- await page.goto(page.url()+'&new=1'); await expect(page.getByLabel('Sales CSV',{exact:true})).toHaveCount(0);
+test('Finance can review and import sales without setup permissions',async({page})=>{
+ await openSales(page,'reader@example.test');await expect(page.getByText(/You have read-only sales access/)).toHaveCount(0);
+ await expect(page.getByRole('link',{name:'Import sales',exact:true})).toBeVisible();await setPeriod(page,'2020-06-01');await expect(card(page,'Recorded net sales')).toContainText('NGN 4,350.00');
+ const financeSource=headers+'ORG001,POS_TEST,PRIMARY,2020-06-04,FINANCE-S001,L1,SALES-MENU,2,3000,0,0,3000,DINE_IN,NORMAL,,PAID';
+ await upload(page,financeSource,'finance-sales.csv');await page.getByLabel('Customer total for FINANCE-S001 (Main outlet)',{exact:true}).fill('3000');await save(page);await expect(page.getByRole('button',{name:'Save reviewed sales',exact:true})).toHaveCount(0);
+ const navigation=page.getByRole('navigation',{name:'Main navigation',exact:true});await expect(navigation.getByRole('link',{name:'Data & Setup',exact:true})).toHaveCount(0);
 });
