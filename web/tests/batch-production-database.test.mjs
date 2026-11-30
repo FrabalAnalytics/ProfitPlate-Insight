@@ -21,5 +21,28 @@ test('batch plans preserve expected yield, stock atomicity, saved costs and scop
  await t.test('target and legacy main-input entry coexist with the original ledger rules',async()=>{await submit([row('TARGET','20','4','2','18')]);const legacy=row('INPUT','2','2','1','10');delete legacy.entry_mode;delete legacy.planned_quantity;await submit([legacy]);const history=await val('select public.stock_workspace($1,$2,1)',[org,site]);assert.equal(Number(history.balances.find(b=>b.item_id===seeds).quantity),42.8);assert.equal(Number(history.balances.find(b=>b.item_id===soup).quantity),32);});
  await t.test('shortages, zero plans and multi-row failures roll back every document and stock movement',async()=>{const before=(await report()).batches;await bad(submit([row('BATCHES','1','100','1','10')]));await bad(submit([row('BATCHES','0','2','1','10')]));await bad(submit([row('BATCHES','1','2','1','10'),row('TARGET','0','2','1','10')]));assert.equal((await report()).batches,before);});
  await t.test('analysis keeps planned ingredient differences, weighted costs, clear rates and role confidentiality',async()=>{const scoped=await report();assert.equal(scoped.batches,3);assert.equal(scoped.exceptions,2);assert.equal(scoped.financial,false);assert.equal(scoped.rows[0].actual_unit_cost,null);await login(owner);const p=await report(),r=p.rows[0];assert.equal(p.total,1);assert.equal(Number(r.expected),35);assert.equal(Number(r.actual),32);assert.equal(Number(r.actual_unit_cost),279.6875);assert.equal(Number(r.standard_unit_cost),250);assert.equal(Number(r.inputs.find(i=>i.item_id===seeds).gap),0.2);assert.equal(Number(r.inputs.find(i=>i.item_id===oil).gap),0);assert.equal(p.daily[0].batches,3);assert.equal(p.daily[0].exceptions,2);const changed=prices.map(row=>({...row,total_price:'9000'})),checked=await val('select public.preview_material_reference_prices($1,$2)',[org,changed]);await val("select public.save_material_reference_prices($1,$2,'MANUAL',$3,$4)",[org,randomUUID(),changed,checked]);const again=await report();assert.deepEqual(again,p);await login(outsider);await bad(report(),'42501');await login(owner);await bad(val('select public.production_analysis($1,$2,$3,$3,$4,1)',[org,site,today,randomUUID()]),'42501');});
+ await t.test('production entry still loads after posted batches',async()=>{
+  await login(chef);
+  await val('select public.processing_setup($1)',[org]);
+  await val("select public.stock_workspace_v2($1,null,1,'ALL','',null)",[org]);
+ });
+ await t.test('dedicated entry preserves centre scope and balances without loading the movement register',async()=>{
+  await login(owner);
+  const bar=await val('select public.save_stock_centre($1,$2)',[org,{code:'BAR',name:'Bar',kind:'BAR',outlet_id:outlet,responsible:await val('select id from public.organisation_memberships where organisation_id=$1 and user_id=$2',[org,owner]),processing_enabled:true}]);
+  await login(chef);
+  const packet=await val('select public.production_entry_setup($1)',[org]);
+  assert.deepEqual(packet.locations.map(s=>s.id),[site]);
+  assert.ok(!packet.locations.some(s=>s.id===bar));
+  assert.equal(Number(packet.balances.find(b=>b.item_id===soup).quantity),32);
+  assert.equal(Number(packet.balances.find(b=>b.item_id===seeds).available),42.8);
+  assert.ok(packet.items.every(i=>i.centre_ids.length===1&&i.centre_ids[0]===site));
+  assert.ok(packet.processing.standards.some(s=>s.id===standard));
+  assert.deepEqual(packet.documents,[]);
+  await login(outsider);await bad(val('select public.production_entry_setup($1)',[org]),'42501');
+  await db.exec('reset role');
+  await db.exec("create or replace function public.stock_workspace_v2(p_organisation_id uuid,p_location_id uuid default null,p_page integer default 1,p_status text default 'ALL',p_search text default '',p_document_id uuid default null) returns jsonb language plpgsql as $$begin raise exception 'Unrelated movement register failure';end $$");
+  await login(chef);
+  assert.ok((await val('select public.production_entry_setup($1)',[org])).locations.some(s=>s.id===site));
+ });
  }finally{await db.close();}
 });
