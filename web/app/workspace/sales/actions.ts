@@ -28,6 +28,16 @@ export async function stageSales(_state: SalesActionState, form: FormData): Prom
  const org = get("organisation_id"), client = await access(org, true);
  if (!client) return { error: "Sales imports are unavailable or your account cannot upload them." };
  const csv = get("csv_text"), sourceOrg = get("source_org").trim(), basis = get("net_basis"), filename = get("filename");
+ const profile=get('pos_profile_id'),posBatch=get('pos_batch_id');
+ if(profile||posBatch){
+  if(!isUuid(get('request_id'))||profile&&!isUuid(profile)||posBatch&&!isUuid(posBatch)||!filename||filename.length>180||new TextEncoder().encode(csv).length>131072||csv.includes('\0'))return{error:'Choose a valid POS mapping and a CSV under 128 KB.'};
+  let result;
+  if(posBatch){let mappings;try{mappings=parseSalesMappings(get('mappings')||'{}');}catch{return{error:'Check the source mappings.'};}result=await client.rpc('restage_pos_sales_import',{p_organisation_id:org,p_batch_id:posBatch,p_request_id:get('request_id'),p_mappings:mappings});}
+  else result=await client.rpc('stage_pos_sales_import',{p_organisation_id:org,p_profile_id:profile,p_request_id:get('request_id'),p_filename:filename,p_csv:csv});
+  if(result.error)return{error:['22023','42501'].includes(result.error.code)?result.error.message:'The POS export could not be reviewed. Check its saved mapping and try again.'};
+  revalidatePath('/workspace/sales');redirect(`/workspace/sales?organisation=${org}&batch=${result.data}`);
+ }
+
  if (!isUuid(get("request_id")) || !csv || new TextEncoder().encode(csv).length > 131072 || csv.includes("\0") || !filename || filename.length > 180) return { error: "Choose a UTF-8 sales CSV under 128 KB with a filename of up to 180 characters." };
  if (!sourceOrg || sourceOrg.length > 40 || !salesFormats.some(([code]) => code === basis) || !/^[A-Z]{3}$/.test(get("currency"))) return { error: "Enter the source organisation code, choose the tax format and confirm the business currency." };
  let mappings;

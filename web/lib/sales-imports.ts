@@ -36,7 +36,7 @@ export type SalesReport = {
  rows: { row: number; state: "READY" | "REJECTED" | "DUPLICATE"; source: Record<string, string>; findings: string[]; warnings: string[];
   prepared: null | { menu_name: string; menu_code: string; menu_version: number; menu_version_id: string; recipe_name?:string;stock_centre?:string|null;consumption_mode?:string|null;menu_match_basis?:string;location_name: string; quantity: string; gross_sales: string; discount: string; tax: string; net_revenue: string; customer_total: string; currency_code: string } }[];
 };
-export type SalesBatch = { id: string; filename: string; source_hash: string; state: "INVALID" | "REVIEW" | "POSTED" | "CANCELLED"; source_organisation_code: string; net_basis: string; currency_code: string; mappings: SalesMappings; report: SalesReport; created_at: string };
+export type SalesBatch = { pos_profile?:{id:string;revision:number;name:string;current:boolean}; id: string; filename: string; source_hash: string; state: "INVALID" | "REVIEW" | "POSTED" | "CANCELLED"; source_organisation_code: string; net_basis: string; currency_code: string; mappings: SalesMappings; report: SalesReport; created_at: string };
 export type SalesHistory = { total: number; batches: { id: string; filename: string; state: SalesBatch["state"]; created_at: string; ready: number; rejected: number; duplicates: number }[] };
 export const salesStateLabel = (state: SalesBatch["state"]) => ({ INVALID: "Needs correction", REVIEW: "Ready for review", POSTED: "Recorded", CANCELLED: "Cancelled" })[state];
 export type SalesSummary = {

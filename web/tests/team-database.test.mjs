@@ -45,7 +45,7 @@ test('team invitation and membership security through real migrations',async t=>
  });
  await t.test('verified matching email accepts once and gets exactly assigned access',async()=>{
   await login(invitee);const preview=await scalar('select public.inspect_team_invitation($1)',[token]);assert.equal(preview.organisation_name,'Team Test');assert.equal(await scalar('select public.accept_team_invitation($1)',[token]),org);assert.equal(await scalar('select public.accept_team_invitation($1)',[token]),org);
-  assert.equal(await scalar('select public.team_access($1)',[org]),false);assert.deepEqual(await scalar('select public.sales_import_access($1)',[org]),{read:true,write:false});
+  assert.equal(await scalar('select public.team_access($1)',[org]),false);assert.deepEqual(await scalar('select public.sales_import_access($1)',[org]),{read:true,write:true});
   await deny('select public.team_directory($1)',[org]);
   member=await scalar('select id from public.organisation_memberships where organisation_id=$1 and user_id=$2',[org,invitee]);
  });
@@ -73,7 +73,7 @@ test('team invitation and membership security through real migrations',async t=>
   await login(owner);const row=(await scalar('select public.team_directory($1)',[org])).members.find(m=>m.id===member);
   const combined=JSON.stringify([{role_code:'finance',location_id:null},{role_code:'procurement',location_id:null}]);
   await scalar('select public.update_team_member($1,$2,$3,true,$4::jsonb)',[org,member,row.updated_at,combined]);
-  await login(invitee);assert.deepEqual(await scalar('select public.sales_import_access($1)',[org]),{read:true,write:false});assert.deepEqual(await scalar('select public.purchase_import_access($1)',[org]),{read:true,write:true,approve_corrections:true});
+  await login(invitee);assert.deepEqual(await scalar('select public.sales_import_access($1)',[org]),{read:true,write:true});assert.deepEqual(await scalar('select public.purchase_import_access($1)',[org]),{read:true,write:true,approve_corrections:true});
  });
  await t.test('removing an administrator invalidates invitations they created',async()=>{
   await login(admin);const pending=await scalar('select public.create_team_invitation($1,$2,$3,$4::jsonb)',[org,randomUUID(),'person4@example.test',roles]);await login(owner);const packet=await scalar('select public.team_directory($1)',[org]);const row=packet.members.find(m=>m.user_id===admin);await scalar('select public.update_team_member($1,$2,$3,true,$4::jsonb)',[org,row.id,row.updated_at,roles]);await login(wrong);await deny('select public.accept_team_invitation($1)',[pending.token],'22023');

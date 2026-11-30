@@ -1,3 +1,4 @@
+import type {PosDirectory} from '@/lib/pos-mapping';
 import {SalesCategoryAnalysis} from "@/app/components/sales-category-analysis";
 import {restaurantChannels} from "@/lib/channels-server";
 import {DataTable,StatusBadge} from "@/app/components/data-table";
@@ -13,7 +14,7 @@ import { displayQuantity, validBusinessDate } from "@/lib/recipes";
 import { referenceAmount } from "@/lib/reference-prices";
 import { displayPercent } from "@/lib/display";
 import { salesFormats, salesStateLabel, type SalesBatch, type SalesHistory, type SalesSummary } from "@/lib/sales-imports";
-import { TransactionTable } from "@/app/components/transaction-table";
+import {SalesSourceReview} from "./source-review";
 import { WorkspaceShell } from "@/app/components/workspace-shell";
 import { SalesUpload, SalesApproval, CancelSalesImport, DownloadSalesSource } from "./import-forms";
 import {SalesMenuReview} from './menu-matches';
@@ -23,7 +24,7 @@ import "./sales.css";
 
 export const metadata: Metadata = { title: "Sales imports & summary | ProfitPlate Insights" };
 export const instant = false;
-type Params = { organisation?: string; batch?: string; new?: string; remap?: string; page?: string; result?: string; from?: string; to?: string; location?: string };
+type Params = { organisation?: string; batch?: string; new?: string; profile?:string; remap?: string; page?: string; result?: string; from?: string; to?: string; location?: string };
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<Params> }) {
  const user = await requireUser(); const access = await getPlatformAccess();
@@ -39,6 +40,8 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
  if (permissionError) return <WorkspaceShell {...shell}><h1 className="workspace-title">Sales imports are not available yet.</h1><p className="workspace-description">The platform administrator may need to finish the sales update, or access is temporarily unavailable.</p><Link className="auth-back" href={`/workspace?organisation=${org.id}`}>Return to workspace</Link></WorkspaceShell>;
  if (permission?.read !== true) return <WorkspaceShell {...shell}><h1 className="workspace-title">Business-wide sales access is restricted.</h1><p className="workspace-description">An organisation-wide CEO, finance member or restaurant administrator can view sales records and summaries.</p></WorkspaceShell>;
  const canEdit = permission.write === true;
+ const posResult=canEdit?await client.rpc('pos_sales_profiles',{p_organisation_id:org.id,p_id:null}):null,posDirectory=posResult?.data as PosDirectory|null;
+
  const parts = new Intl.DateTimeFormat("en", { timeZone: org.time_zone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
  const today = ["year", "month", "day"].map(key => parts.find(part => part.type === key)?.value).join("-");
  const from = params.from ?? `${today.slice(0,7)}-01`, to = params.to ?? today, location = params.location ?? "";
@@ -59,7 +62,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
  let sourceCsv: string | undefined;
  const channels=await restaurantChannels(org.id);
  const remapping = canEdit && params.remap === "1" && batch && batch.state !== "POSTED";
- if (remapping) { const result = await client.rpc("sales_import_source", { p_organisation_id: org.id, p_batch_id: batch!.id }); if (!result.error) sourceCsv = result.data?.csv; }
+ if (remapping) { const result = await client.rpc("sales_import_source", { p_organisation_id: org.id, p_batch_id: batch!.id }); if (!result.error) sourceCsv = result.data?.canonical_csv??result.data?.csv; }
  let summary: SalesSummary | null = null, summaryError = "";
  if (!validBusinessDate(from) || !validBusinessDate(to) || (location && !isUuid(location))) summaryError = "Choose valid summary dates and a business location.";
  else {
@@ -73,31 +76,21 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
  return <WorkspaceShell {...shell}><Link className="secondary-button" href={`/workspace/inventory/sales-consumption?organisation=${org.id}`}>Sales stock consumption</Link>
   <Link className="catalogue-back" href={`/workspace?organisation=${org.id}`}><ArrowLeft size={14}/> Back to workspace</Link>
   {!!consumption.data?.pending&&<p role="status" className="auth-alert">{consumption.data.pending} imported sales lines need stock-consumption review. Sales figures are recorded; stock usage is incomplete until resolved.</p>}
-  <div className="page-heading-row"><div><p className="eyebrow form-eyebrow">SALES REPORTING</p><h1 className="workspace-title">Sales & margin</h1><p className="workspace-description">Recorded revenue and estimated food margins.</p></div>{canEdit && params.new !== "1" && !remapping && <Link className="auth-button catalogue-add" href={query({ new: "1" })}><Upload size={16}/> Import sales</Link>}</div>
+  <div className="page-heading-row"><div><p className="eyebrow form-eyebrow">SALES REPORTING</p><h1 className="workspace-title">Sales & margin</h1><p className="workspace-description">Recorded revenue and estimated food margins.</p></div>{canEdit&&<Link className="secondary-button" href={`/workspace/sales/mapping?organisation=${org.id}`}>POS Mapping</Link>}{canEdit && params.new !== "1" && !remapping && <Link className="auth-button catalogue-add" href={query({ new: "1" })}><Upload size={16}/> Import sales</Link>}</div>
   <p className="purchase-help">Reference-price estimates · Sales-date standard consumption</p>
   {!canEdit && <p className="catalogue-readonly">You have read-only sales access. Business-wide Finance or a Restaurant Administrator can import sales.</p>}
-  {(params.new === "1" || remapping) && canEdit && <SalesUpload key={remapping ? batch!.id : "new"} organisationId={org.id} requestId={randomUUID()} currency={org.currency_code} initial={remapping && sourceCsv !== undefined ? batch! : undefined} sourceCsv={sourceCsv} channels={channels?.channels??[]}/>}
+  {(params.new === "1" || remapping) && canEdit && <SalesUpload profiles={posDirectory?.profiles??[]} initialProfileId={params.profile} key={remapping ? batch!.id : "new"} organisationId={org.id} requestId={randomUUID()} currency={org.currency_code} initial={remapping && sourceCsv !== undefined ? batch! : undefined} sourceCsv={sourceCsv} channels={channels?.channels??[]}/>}
   {remapping && sourceCsv === undefined && <p role="alert" className="auth-alert">The original CSV could not be retrieved. Choose the corrected file again.</p>}
   {params.new === "1" && canEdit && <section className="purchase-code-help"><h2>Use POS menu names and your outlet codes</h2><p>File currency: <strong>{org.currency_code}</strong>. Available location codes:</p>{locationsResult.error ? <p>Location codes are unavailable.</p> : <DataTable label="Sales import location codes" columns={[{label:"Location code"},{label:"Location"},{label:"Availability"}]} rows={(locationsResult.data??[]).map(entry=>({id:entry.id,cells:[entry.code,entry.name,entry.is_active?"Active":"Inactive, historical records only"]}))}/>}<Link className="record-edit" href={`/workspace/menus?organisation=${org.id}`}>Review selling menus, recipe links and stock centres <ArrowRight size={13}/></Link><p>One receipt must have a consistent date and channel. A menu version must be effective on the sale date. Missing ingredient prices do not prevent recording otherwise valid sales.</p></section>}
   {batchError && <p role="alert" className="auth-alert">This sales import is unavailable in this business.</p>}
   {params.result === "recorded" && batch?.state === "POSTED" && <p className="welcome-message" role="status">Sales import recorded. Unchanged duplicates were skipped; earlier source transactions were preserved.</p>}
   {params.result === "review" && batch && <p className="auth-alert" role="alert">Menu links, catalogue details or duplicate findings changed. Review the updated results before saving again.</p>}
-  {batch && <><section className="purchase-panel"><div className="purchase-batch-heading"><div><p className="eyebrow form-eyebrow">{salesStateLabel(batch.state)}</p><h2>{batch.filename}</h2><p className="purchase-intro">Source organisation {batch.source_organisation_code} · {batch.currency_code} · {salesFormats.find(([code]) => code === batch.net_basis)?.[1]}</p></div><DownloadSalesSource organisationId={org.id} batchId={batch.id}/></div>
+  {batch && <>{batch.pos_profile&&<p className="purchase-help">POS mapping: {batch.pos_profile.name} / revision {batch.pos_profile.revision}{!batch.pos_profile.current&&batch.state!=='POSTED'&&<span role="alert"> - Mapping changed. Start a new import to review its latest matches.</span>}</p>}<section className="purchase-panel"><div className="purchase-batch-heading"><div><p className="eyebrow form-eyebrow">{salesStateLabel(batch.state)}</p><h2>{batch.filename}</h2><p className="purchase-intro">Source organisation {batch.source_organisation_code} · {batch.currency_code} · {salesFormats.find(([code]) => code === batch.net_basis)?.[1]}</p></div><DownloadSalesSource organisationId={org.id} batchId={batch.id}/></div>
    <div className="purchase-counts"><article><strong>{batch.report.ready}</strong><span>{batch.state === "POSTED" ? "New sales lines recorded" : "Ready rows"}</span></article><article><strong>{batch.report.duplicates}</strong><span>Duplicate lines · skipped</span></article><article><strong>{batch.report.rejected}</strong><span>Rows needing correction</span></article></div>
    {batch.report.file_error && <p role="alert" className="auth-alert">{batch.report.file_error}</p>}{batch.state === "INVALID" && <p className="purchase-help">No sales were recorded from this attempt. Fix all findings and validate a corrected attempt; ready rows are not partially posted.</p>}
-   <TransactionTable key={batch.id} label="Sales import lines" amountLabel="Net sales" rows={batch.report.rows.map(row => ({
-     id: String(row.row), date: row.source.Sale_Date, reference: `${row.source.Transaction_Ref} / ${row.source.Line_Ref}`,
-     item: row.prepared?.menu_name ?? row.source.Menu_Name ?? row.source.Menu_Code,
-     context: row.prepared ? `${row.prepared.location_name} · Saved menu version ${row.prepared.menu_version}` : row.source.Location_Code,
-     quantity: displayQuantity(row.source.Quantity),
-     amount: row.prepared ? referenceAmount(row.prepared.net_revenue, row.prepared.currency_code) : "Unresolved",
-     status: row.state === "READY" ? batch.state === "POSTED" ? "Recorded" : "Ready" : row.state === "DUPLICATE" ? "Already recorded" : "Needs correction",
-     attention: row.state === "REJECTED" || row.warnings.length > 0,
-     notices: row.findings.length || row.warnings.length ? <>{row.findings.map((finding,index) => <p key={`f-${index}`} className="field-error">{finding}</p>)}{row.warnings.map((warning,index) => <p key={`w-${index}`} className="sales-warning">{warning}</p>)}</> : null,
-     details: <><p>Row {row.row} · Source {row.source.Source_System} · Menu {row.source.Menu_Name??row.source.Menu_Code} · Channel {row.source.Channel_Code}</p>{row.prepared && <dl><div><dt>Matched selling menu</dt><dd>{row.prepared.menu_name} / version {row.prepared.menu_version}</dd></div><div><dt>Recipe</dt><dd>{row.prepared.recipe_name??'See saved menu version'}</dd></div><div><dt>Stock centre on sale date</dt><dd>{row.prepared.stock_centre??'Not assigned - stock consumption needs review'}</dd></div>{row.prepared.consumption_mode&&<div><dt>Stock method</dt><dd>{row.prepared.consumption_mode==='FINISHED'?'Stocked finished item':'Recipe ingredients and stocked preparations'}</dd></div>}{row.prepared.menu_match_basis&&<div><dt>Menu match</dt><dd>{row.prepared.menu_match_basis}</dd></div>}<div><dt>Recorded net revenue, excluding tax</dt><dd>{referenceAmount(row.prepared.net_revenue,row.prepared.currency_code)}</dd></div><div><dt>Source discount / tax</dt><dd>{referenceAmount(row.prepared.discount,row.prepared.currency_code)} / {referenceAmount(row.prepared.tax,row.prepared.currency_code)}</dd></div><div><dt>Customer total</dt><dd>{referenceAmount(row.prepared.customer_total,row.prepared.currency_code)}</dd></div></dl>}</>,
-   }))}/>
+   <SalesSourceReview key={batch.id} batch={batch}/>
    {canEdit && batch.state !== "POSTED" && batch.state !== "CANCELLED" && <div className="purchase-batch-actions"><Link className="secondary-button" href={query({ batch: batch.id, remap: "1" })}>Correct file or match menus</Link><CancelSalesImport organisationId={org.id} batchId={batch.id}/></div>}
-  </section>{batch.state!=="POSTED"&&<SalesMenuReview key={`review-${JSON.stringify(batch.report)}`} rows={batch.report.rows}/>} {canEdit && batch.state === "REVIEW" && batch.report.can_post && !remapping && <SalesApproval key={JSON.stringify(batch.report)} organisationId={org.id} batch={batch}/>}</>}
+  </section>{batch.state!=="POSTED"&&(batch.pos_profile?<details className="purchase-panel"><summary>Review matched menus and stock centres</summary><SalesMenuReview key={`review-${JSON.stringify(batch.report)}`} rows={batch.report.rows}/></details>:<SalesMenuReview key={`review-${JSON.stringify(batch.report)}`} rows={batch.report.rows}/>)} {canEdit && batch.state === "REVIEW" && batch.report.can_post && !remapping && <SalesApproval key={JSON.stringify(batch.report)} organisationId={org.id} batch={batch}/>}</>}
   <section className="purchase-panel sales-summary" aria-labelledby="sales-summary-title"><h2 id="sales-summary-title">Sales & estimated food margin</h2><p className="purchase-intro">Choose a period and location. Up to 93 days and 1,000 recorded lines per preview.</p>
    <nav className="sales-period-shortcuts" aria-label="Sales period shortcuts">{periods.map(([label,start]) => <Link key={label} href={query({from:start,to:today, ...(location ? {location} : {})})} aria-current={from === start && to === today ? "true" : undefined}>{label}</Link>)}</nav>
    <details className="sales-filter-panel"><summary><span><strong>{from} to {to}</strong><small>{locationsResult.data?.find(entry => entry.id === location)?.name ?? (location ? "Selected location" : "All business locations")}</small></span><span className="sales-filter-action">Change filters</span></summary>
