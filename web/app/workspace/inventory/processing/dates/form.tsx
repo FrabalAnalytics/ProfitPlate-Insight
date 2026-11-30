@@ -1,0 +1,20 @@
+"use client";
+import {useActionState,useState} from 'react';
+import {DataTable} from '@/app/components/data-table';
+import {displayQuantity} from '@/lib/recipes';
+import {correctDates} from './actions';
+export type ProductionDateRecord={id:string;reference:string;document_date:string;centre:string;recipe:string;output_name:string;unit:string;quantity:string;corrections:{old_date:string;new_date:string;reason:string;at:string}[]};
+export function DateCorrectionForm({organisation,records,today}:{organisation:string;records:ProductionDateRecord[];today:string}){
+ const [selected,setSelected]=useState<string[]>([]),[date,setDate]=useState(''),[reason,setReason]=useState(''),[request]=useState(()=>crypto.randomUUID());
+ const [state,action,pending]=useActionState(correctDates,{});
+ const reviewed=state.preview&&state.reviewed===JSON.stringify([[...selected].sort(),date,reason.trim()]);
+ return <form action={action} onReset={event=>event.preventDefault()} className="stock-form">{selected.map(id=><input key={id} type="hidden" name="document" value={id}/>)}<input type="hidden" name="organisation" value={organisation}/><input type="hidden" name="request" value={request}/><input type="hidden" name="evidence" value={reviewed?state.preview?.evidence??'':''}/>
+ <fieldset disabled={pending||state.success}><legend>Completed production batches</legend>
+ <DataTable label="Production dates" columns={[{label:'Select / batch'},{label:'Saved date'},{label:'Centre / recipe'},{label:'Actual output',numeric:true}]} rows={records.map(r=>({id:r.id,cells:[<label key="select"><input type="checkbox" value={r.id} checked={selected.includes(r.id)} onChange={e=>setSelected(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/> {r.reference}</label>,<span key="date">{r.document_date}{r.corrections.map((c,i)=><small key={i}>Corrected from {c.old_date} to {c.new_date}: {c.reason}</small>)}</span>,<span key="recipe">{r.centre}<small>{r.recipe}</small></span>,`${displayQuantity(r.quantity)} ${r.unit} ${r.output_name}`]}))} empty="No completed batches in these dates. Up to 100 batches are shown; narrow the dates for older records."/>
+ <div className="stock-field-grid"><div className="setup-field"><label htmlFor="correction-production-date">Actual production date</label><input id="correction-production-date" type="date" name="date" required max={today} value={date} onChange={e=>setDate(e.target.value)}/></div><div className="setup-field"><label htmlFor="correction-production-reason">Reason for correction</label><textarea id="correction-production-reason" name="reason" required minLength={5} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></div></div>
+ <p className="stock-help">Select dependent batches together if they were made on the same day. Quantities, yield and saved cost estimates stay unchanged. Original ledger entries are retained; dated correction entries leave current balances unchanged. Stock-count conflicts and historical shortages block the correction.</p>
+ {state.error&&<p className="auth-alert" role="alert">{state.error}</p>}
+ {reviewed&&state.preview&&<section className="stock-panel"><h2>Review date correction</h2><DataTable label="Date correction preview" columns={[{label:'Batch'},{label:'Saved date'},{label:'Corrected date'}]} rows={state.preview.rows.map(r=>({id:r.id,cells:[r.reference,r.old_date,state.preview!.new_date]}))}/><label><input type="checkbox" name="confirmed" required/> I checked the actual production dates and the selected batches.</label></section>}
+ {!state.success&&(reviewed?<button className="primary-button" name="intent" value="apply">{pending?'Applying...':'Apply date correction'}</button>:<button className="secondary-button" name="intent" value="preview" disabled={!selected.length}>{pending?'Checking...':'Review date correction'}</button>)}
+ </fieldset>{state.success&&<p className="stock-success" role="status">Production dates corrected. Current stock balances are unchanged. Retry existing pending sales consumption in sales-date order; do not import the sales again. Saved reports remain as originally captured.</p>}</form>;
+}
