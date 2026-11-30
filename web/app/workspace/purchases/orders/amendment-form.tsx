@@ -1,0 +1,23 @@
+"use client";
+import {useActionState,useState} from 'react';
+import {amendOrder} from './amendment-actions';
+import type {PurchaseOrderDetail} from '@/lib/procurement';
+import {orderTotals} from '@/lib/order-totals';
+import {displayQuantity} from '@/lib/recipes';
+import {referenceAmount} from '@/lib/reference-prices';
+import {DataTable} from '@/app/components/data-table';
+export function AmendOrder({organisation,detail,currency}:{organisation:string;detail:PurchaseOrderDetail;currency:string}){
+ const [lines,setLines]=useState(detail.lines.map(l=>({id:l.id,quantity:l.quantity,unit_price:l.unit_price,discount:l.line_discount,tax:l.tax})));
+ const [reason,setReason]=useState(''),[request]=useState(()=>crypto.randomUUID()),[state,action,pending]=useActionState(amendOrder,{});
+ const basis=detail.order.payload.header.price_basis,total=orderTotals(lines,basis)?.total,reviewed=state.preview&&state.reviewed===JSON.stringify([lines,reason.trim()]);
+ const update=(id:string,key:'quantity'|'unit_price'|'discount'|'tax',value:string)=>setLines(lines.map(l=>l.id===id?{...l,[key]:value}:l));
+ return <form action={action} onReset={e=>e.preventDefault()} className="purchase-panel procurement-no-print"><h2>Amend issued PO</h2>
+ <input type="hidden" name="organisation" value={organisation}/><input type="hidden" name="order" value={detail.order.id}/><input type="hidden" name="request" value={request}/><input type="hidden" name="revision" value={detail.order.revision}/><input type="hidden" name="lines" value={JSON.stringify(lines)}/><input type="hidden" name="evidence" value={reviewed?state.preview?.evidence??'':''}/>
+ <fieldset disabled={pending||state.success}><legend>Agreed quantities and quoted prices</legend><p>Lines with receiving or invoice records are protected. Material names, units and supplier remain tied to this PO. Quoted prices {basis==='INCLUSIVE'?'include':'exclude'} tax; line tax is an amount.</p>
+ {lines.map((l,n)=>{const original=detail.lines[n],locked=detail.locked_lines?.includes(l.id);return <section className="invoice-line" key={l.id}><h3>{original.item_name} ({original.unit_code})</h3>{locked&&<p className="stock-help">Protected: receiving or invoice records already exist.</p>}<fieldset disabled={locked}><div className="setup-field-grid">{([['quantity','Quantity'],['unit_price','Unit price'],['discount','Line discount'],['tax','Line tax amount']] as const).map(([key,label])=><div className="setup-field" key={key}><label htmlFor={`amend-${l.id}-${key}`}>{label}, line {n+1}</label><input id={`amend-${l.id}-${key}`} inputMode="decimal" required value={l[key]} onChange={e=>update(l.id,key,e.target.value)}/></div>)}</div></fieldset></section>;})}
+ <p><strong>Updated order total: {total?referenceAmount(total,currency):'Complete valid quantities and prices'}</strong></p><div className="setup-field"><label htmlFor="po-amend-reason">Reason for amendment</label><textarea id="po-amend-reason" name="reason" required minLength={5} maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></div>
+ {state.error&&<p className="auth-alert" role="alert">{state.error}</p>}
+ {reviewed&&state.preview&&<section><h3>Review the change</h3><DataTable label="PO amendment comparison" columns={[{label:'Material'},{label:'Previous quantity',numeric:true},{label:'New quantity',numeric:true},{label:'Previous unit price',numeric:true},{label:'New unit price',numeric:true},{label:'Previous discount / tax'},{label:'New discount / tax'}]} rows={state.preview.after.lines.map(l=>{const old=state.preview!.before.lines.find(o=>o.id===l.id)!;return {id:l.id,cells:[l.item_name,displayQuantity(old.quantity),displayQuantity(l.quantity),referenceAmount(old.unit_price,currency),referenceAmount(l.unit_price,currency),`${referenceAmount(old.line_discount,currency)} / ${referenceAmount(old.tax,currency)}`,`${referenceAmount(l.line_discount,currency)} / ${referenceAmount(l.tax,currency)}`]};})}/><p>Previous total {referenceAmount(state.preview.before.header.total,currency)} / Updated total {referenceAmount(state.preview.after.header.total,currency)}</p><label><input type="checkbox" name="confirmed" required/> I checked the agreed quantities, prices and reason.</label></section>}
+ {!state.success&&<button className="auth-button catalogue-add" name="intent" value={reviewed?'apply':'preview'} disabled={!total}>{pending?'Saving...':reviewed?'Apply PO amendment':'Review PO amendment'}</button>}
+ </fieldset>{state.success&&<p className="stock-success" role="status">PO amendment saved. The revision and change history are recorded. Stock and existing GRNs or invoices were not changed.</p>}</form>;
+}

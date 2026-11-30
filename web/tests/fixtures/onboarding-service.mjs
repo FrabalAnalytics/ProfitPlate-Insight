@@ -226,6 +226,8 @@ createServer(async (request, response) => {
         complete_processing_record: ['p_organisation_id','p_document_id','p_submitter_name'],
         production_analysis: ['p_organisation_id','p_site_id','p_from','p_to','p_recipe_id','p_page'],
         production_entry_setup: ['p_organisation_id'],
+        amend_issued_purchase_order: ['p_organisation_id','p_order_id','p_request_id','p_revision','p_lines','p_reason','p_evidence','p_apply'],
+        record_material_waste: ['p_organisation_id','p_request_id','p_document','p_lines'],
         production_date_records: ['p_organisation_id','p_from','p_to'],
         correct_production_dates: ['p_organisation_id','p_documents','p_date','p_reason','p_request_id','p_evidence','p_apply'],
         processing_activity: ['p_organisation_id','p_site_id','p_from','p_to','p_kind','p_page','p_state'],

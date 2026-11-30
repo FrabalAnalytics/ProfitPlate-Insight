@@ -41,15 +41,13 @@ export async function requestStock(_state:StockActionState,form:FormData):Promis
   const auth=await access(form);org=auth.org;
   const request=String(form.get("request")??"");if(!isUuid(request)||form.get("confirmed")!=="on")throw new Error("Review and confirm the stock request.");
   const document=Object.fromEntries(["kind","date","note","submitter_name","source_id","destination_id","route_id","receipt_id","recipe_version_id","planned_output","actual_output","supplier_id","delivery_reference","processing_standard_id","variance_reason","usable_weight_kg"].map(key=>[key,String(form.get(key)??"").trim()]));
+  const lines=parsed(form,"lines");
   if(document.kind==="WASTE"){
-   const category=String(form.get("waste_category")??"");
-   if(!['Spoilage','Expiry','Damage','Bad production','Other loss'].includes(category))throw new Error("Choose a waste category.");
+   if(!Array.isArray(lines)||!lines.length||lines.some(line=>!['SPOILAGE','EXPIRY','DAMAGE','BAD_PRODUCTION','OTHER'].includes(line.reason_code)))throw new Error("Choose a waste reason for every material.");
    if(!document.submitter_name||document.submitter_name.length>120)throw new Error("Enter the submitter name (up to 120 characters).");
-   document.waste_reason_code=({Spoilage:"SPOILAGE",Expiry:"EXPIRY",Damage:"DAMAGE","Bad production":"BAD_PRODUCTION","Other loss":"OTHER"} as Record<string,string>)[category];
-   document.note=document.note?`${category}: ${document.note}`:category;
   }
   directOpening=document.kind==="OPENING"&&form.get("direct_opening")==="on";
-  const result=await auth.client.rpc(directOpening?"record_admin_opening":document.kind==="COUNT"&&form.get("stock_correction")==="on"?"request_stock_correction":"request_stock_document",{p_organisation_id:org,p_request_id:request,p_document:{...document,...(document.kind==="PRODUCTION"?{processing_waste:parsed(form,"processing_waste"),waste_confirmed:form.get("waste_confirmed")==="on"}:{})},p_lines:parsed(form,"lines")});checked(result.error);id=result.data;
+  const result=await auth.client.rpc(document.kind==="WASTE"?"record_material_waste":directOpening?"record_admin_opening":document.kind==="COUNT"&&form.get("stock_correction")==="on"?"request_stock_correction":"request_stock_document",{p_organisation_id:org,p_request_id:request,p_document:{...document,...(document.kind==="PRODUCTION"?{processing_waste:parsed(form,"processing_waste"),waste_confirmed:form.get("waste_confirmed")==="on"}:{})},p_lines:lines});checked(result.error);id=result.data;
   revalidatePath("/workspace/requisitions");revalidatePath("/workspace/inventory");revalidatePath("/workspace/inventory/processing");revalidatePath("/workspace/inventory/waste");revalidatePath("/workspace/inventory/waste/daily");revalidatePath("/workspace/inventory/waste/analysis");revalidatePath("/workspace/setup/centres");revalidatePath("/workspace/materials");revalidatePath("/workspace/setup");revalidatePath("/workspace/setup/standards");revalidatePath("/workspace");
  }catch(error){return failure(error);}
  if(directOpening&&!id)redirect(`/workspace/inventory?${new URLSearchParams({organisation:org,result:"zero"})}`);
