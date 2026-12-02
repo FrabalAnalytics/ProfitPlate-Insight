@@ -1,3 +1,4 @@
+import type {PurchaseRequestWorkspace} from "@/lib/purchase-requests";
 import {MarginExposureCard} from './margin-exposure-card';
 import type {MarginExposure} from '@/lib/margin-exposure';
 import type {PriceAnalysis} from '@/lib/receiving';
@@ -28,7 +29,7 @@ export async function WorkspaceWelcome(p:Props){
  const review=roles.some(r=>reviewRoles.includes(r.role_code));
  const admin=roles.some(r=>r.role_code==='restaurant_admin'&&r.location_id===null)&&!executive;
  const grnAccess=roles.some(r=>['ceo','finance','operations','restaurant_admin'].includes(r.role_code));
- const [performance,actions,op,menu,briefing,setup,corrections,exposureResult,priceResult,grnReviews]=await Promise.all([
+ const [performance,actions,op,menu,briefing,setup,corrections,exposureResult,priceResult,grnReviews,purchaseRequests]=await Promise.all([
   financial&&valid?client.rpc('executive_overview',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_location_id:p.location||null}):null,
   review?client.rpc('management_actions',{p_organisation_id:org,p_state:'ACTIVE',p_page:1,p_id:null}):null,
   operations?client.rpc('operations_workspace',{p_organisation_id:org}):null,
@@ -39,6 +40,7 @@ export async function WorkspaceWelcome(p:Props){
   exposureAccess&&valid?client.rpc('executive_margin_exposure',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_outlet_id:p.location||null,p_page:1}):null,
   !exposureAccess&&!operations&&(financial||nav.purchases)&&valid?client.rpc('purchase_price_analysis',{p_organisation_id:org,p_from:p.from,p_to:p.to,p_outlet_id:p.location||null,p_supplier_id:null,p_item_id:null}):null,
   grnAccess?client.rpc('grn_stock_review_queue',{p_organisation_id:org,p_page:1,p_state:'PENDING'}):null,
+  nav.purchaseRequests?client.rpc('purchase_request_workspace',{p_organisation_id:org}):null,
  ]);
  const rows=welcomeTasks(org,welcomeAttentionScope(p.attention,executive),p.waste,p.weekly,p.monthly),issues:string[]=[];
  const path=(route:string,params:Record<string,string>={})=>`${route}?${new URLSearchParams({organisation:org,...params})}`;
@@ -46,6 +48,8 @@ export async function WorkspaceWelcome(p:Props){
  if(grnReviews?.error)issues.push('GRN approval tasks could not be loaded.');
  add('grn-review','GRNs awaiting your approval',Number(grnReviews?.data?.total??0),'GRNs',path('/workspace/purchases/receipts',{review:'PENDING'}),1);
  if(grnAccess){for(let i=rows.length-1;i>=0;i--)if(rows[i].id==='NEW_GRNS')rows.splice(i,1);}
+ if(purchaseRequests?.error)issues.push('Purchase request tasks could not be loaded.');
+ for(const q of (purchaseRequests?.data as PurchaseRequestWorkspace|null)?.queues??[])add(q.id,q.label,q.count,'requests',path('/workspace/purchases/requests',{state:q.state}),q.priority);
  const correctionTasks=corrections?.data as CorrectionQueue|null;
  if(corrections?.error&&corrections.error.code!=='42501')issues.push('Balance review tasks are unavailable.');
  add('correction-review','Balance corrections awaiting your review',correctionTasks?.review??0,'records',path('/workspace/inventory/corrections'),1);

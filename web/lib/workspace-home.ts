@@ -9,7 +9,7 @@ export function workspaceRolePolicy(roles:Role[]){
 }
 export function workspaceNavigation(roles: Role[], access: NavigationAccess): NavigationAccess {
  const p=workspaceRolePolicy(roles),nav={...access,stockSetup:p.canStockSetup};
- if(p.executive&&roles.every(r=>r.role_code==='ceo'))return {...nav,purchases:false,orders:false,inventory:false,sales:false,expenses:false};
+ if(p.executive&&roles.every(r=>r.role_code==='ceo'))return {...nav,purchases:false,orders:false,purchaseRequests:false,inventory:false,sales:false,expenses:false};
  if(p.financeOnly)return {...nav,team:false,catalogue:false,recipes:false};
  if(p.procurementOnly)return {...nav,overview:false,expenses:false,sales:false,inventory:false,team:false,recipes:false,menus:false};
  if(p.stockOnly&&roles.some(r=>r.role_code==='operations'))return {...nav,overview:false,expenses:false,sales:false,team:false};
@@ -24,6 +24,7 @@ export function workspaceHome(roles: Role[], access: NavigationAccess) {
   const businessRole = (code: string) => roles.some(role => role.role_code === code && role.location_id === null);
   const title = has("ceo") ? "Executive workspace" : businessRole("inventory_manager") ? "Inventory Manager workspace" : has("operations") ? "Operations Manager workspace" : has("finance") ? "Finance workspace" : has("procurement") ? "Procurement workspace" : has("kitchen_manager") ? "Kitchen Manager workspace" : has("bar_lead") ? "Bar Lead workspace" : has("stock_department") ? "Department stock workspace" : has("stock_receiver") ? "Stock receiving workspace" : has("stock_dispatcher") ? "Stock dispatch workspace" : has("inventory") ? "Inventory / Receiving workspace" : has("restaurant_admin") ? "Administration workspace" : "Operations Manager workspace";
   const tasks: Task[] = [];
+  if(access.purchaseRequests)tasks.push({title:"Purchase requests",description:"Track Inventory material needs, Procurement review and linked orders.",action:"Open purchase requests",path:"/workspace/purchases/requests"});
   if(access.history)tasks.push({title:"Operational reports",description:"Filter earlier records by date, location and status; trace the source or export the permitted history.",action:"Open operational reports",path:"/workspace/records"});
   const policy=workspaceRolePolicy(roles);
   if (access.inventory&&!policy.financeOnly) tasks.push({title:"Inventory & movements",description:has("stock_department")?"Request materials, accept or reject incoming stock, and return excess to Main Store.":"Review stock balances, reservations, requisitions and confirmed movements.",action:"Open inventory & movements",path:"/workspace/inventory"});

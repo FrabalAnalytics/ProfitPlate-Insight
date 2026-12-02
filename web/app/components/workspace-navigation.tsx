@@ -31,10 +31,11 @@ export function WorkspaceNavigation({organisation,email,roles,access,pathname,co
  const item=(label:string,path:string,Icon:typeof Boxes,active:boolean)=><Link href={`${path}${path.includes("?")?"&":"?"}${path==="/workspace/performance"?contextQuery(organisation,context):`organisation=${organisation}`}`} title={label} aria-current={active?"page":undefined} onClick={onNavigate}><Icon size={18}/><span>{label}</span></Link>;
  return <>
   {item("My workspace","/workspace",LayoutDashboard,pathname==="/workspace")}
-  {(access.orders||access.purchases)&&group("Purchasing",pathname.startsWith("/workspace/purchases")&&!pathname.startsWith("/workspace/purchases/prices"),<>
+  {(access.orders||access.purchases||access.purchaseRequests)&&group("Purchasing",pathname.startsWith("/workspace/purchases")&&!pathname.startsWith("/workspace/purchases/prices"),<>
+   {access.purchaseRequests&&item("Purchase requests","/workspace/purchases/requests",ClipboardList,pathname.startsWith("/workspace/purchases/requests"))}
    {access.orders&&item("Purchase Orders","/workspace/purchases/orders",Boxes,pathname.startsWith("/workspace/purchases/orders"))}
    {access.orders&&item("Goods Received Notes","/workspace/purchases/receipts",Boxes,pathname.startsWith("/workspace/purchases/receipts"))}
-   {access.purchases&&item("Supplier invoices","/workspace/purchases/invoices",ShoppingCart,pathname.startsWith("/workspace/purchases")&&!pathname.startsWith("/workspace/purchases/orders")&&!pathname.startsWith("/workspace/purchases/receipts")&&!pathname.startsWith("/workspace/purchases/prices"))}
+   {access.purchases&&item("Supplier invoices","/workspace/purchases/invoices",ShoppingCart,pathname.startsWith("/workspace/purchases")&&!pathname.startsWith("/workspace/purchases/orders")&&!pathname.startsWith("/workspace/purchases/receipts")&&!pathname.startsWith("/workspace/purchases/prices")&&!pathname.startsWith("/workspace/purchases/requests"))}
   </>)}
   {(access.inventory||stockReports)&&group("Stock & production",pathname.startsWith("/workspace/inventory")||pathname.startsWith("/workspace/requisitions"),<>
    {access.inventory&&!financeOnly&&item("Inventory & movements","/workspace/inventory",Boxes,pathname==="/workspace/inventory")}
